@@ -10,11 +10,11 @@ import ru.alexbur.fintess_manager.feature.clients.data.models.response.ClientTra
 internal class ClientTrainingsApi(
     private val client: HttpClient,
 ) {
-    suspend fun getClientDetail(clientId: String): ClientDetailResponse =
-        client.get("relationships/clients/$clientId").body()
+    suspend fun getClientDetail(relationshipId: String): ClientDetailResponse =
+        client.get("relationships/clients/$relationshipId").body()
 
-    suspend fun getClientTrainings(clientId: String, date: String): ClientTrainingsResponse =
-        client.get("relationships/clients/$clientId/trainings") {
+    suspend fun getClientTrainings(relationshipId: String, date: String): ClientTrainingsResponse =
+        client.get("relationships/clients/$relationshipId/trainings") {
             parameter("date", date)
         }.body()
 }

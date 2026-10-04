@@ -2,8 +2,8 @@ package ru.alexbur.fintess_manager.feature.clients.presentation.detail
 
 import androidx.compose.runtime.Immutable
 import kotlinx.datetime.LocalDate
+import ru.alexbur.fintess_manager.common_presentation.AvatarGradient
 import ru.alexbur.fintess_manager.common_presentation.mvi.ViewState
-import ru.alexbur.fintess_manager.feature.clients.presentation.list.AvatarGradient
 
 @Immutable
 internal data class ClientTrainingsViewState(

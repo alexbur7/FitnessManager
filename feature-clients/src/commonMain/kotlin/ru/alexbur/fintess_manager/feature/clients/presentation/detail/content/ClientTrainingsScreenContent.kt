@@ -33,8 +33,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ru.alexbur.fintess_manager.common_presentation.AvatarGradient
 import ru.alexbur.fintess_manager.common_presentation.components.BaseScreen
-import ru.alexbur.fintess_manager.feature.clients.presentation.list.AvatarGradient
 import ru.alexbur.fintess_manager.feature.clients.presentation.detail.ClientTrainingItem
 import ru.alexbur.fintess_manager.feature.clients.presentation.detail.ClientTrainingsAction
 import ru.alexbur.fintess_manager.feature.clients.presentation.detail.ClientTrainingsViewState

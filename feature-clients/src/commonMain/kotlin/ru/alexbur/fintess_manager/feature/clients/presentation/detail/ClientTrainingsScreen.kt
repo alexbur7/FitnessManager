@@ -10,17 +10,13 @@ import org.koin.core.parameter.ParametersHolder
 import ru.alexbur.fintess_manager.common_presentation.mvi.ShowSnackBar
 import ru.alexbur.fintess_manager.common_presentation.snackbar.LocalSnackbar
 import ru.alexbur.fintess_manager.feature.clients.presentation.detail.content.ClientTrainingsScreenContent
-import ru.alexbur.fintess_manager.feature.clients.presentation.list.AvatarGradient
 import ru.alexbur.fintess_manager.navigation.Navigator
 import ru.alexbur.fintess_manager.navigation.Route
 import ru.alexbur.fintess_manager.navigation.ScreenFactory
 
 @Serializable
 data class ClientTrainingsRoute(
-    val clientId: String,
-    val initialName: String,
-    val initialInitials: String,
-    val initialAvatarGradient: AvatarGradient,
+    val relationshipId: String,
 ) : Route
 
 @Composable
@@ -28,9 +24,7 @@ internal fun ClientTrainingsScreen(
     navigator: Navigator,
     route: ClientTrainingsRoute,
     viewModel: ClientTrainingsViewModel = koinViewModel {
-        ParametersHolder(
-            mutableListOf(route.clientId, route.initialName, route.initialInitials, route.initialAvatarGradient),
-        )
+        ParametersHolder(mutableListOf(route.relationshipId))
     },
 ) {
     val state by viewModel.viewState.collectAsStateWithLifecycle()

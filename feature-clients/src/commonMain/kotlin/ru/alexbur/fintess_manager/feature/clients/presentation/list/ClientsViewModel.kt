@@ -11,6 +11,7 @@ import ru.alexbur.fintess_manager.common_presentation.EventFlow
 import ru.alexbur.fintess_manager.common_presentation.MutableEventFlow
 import ru.alexbur.fintess_manager.common_presentation.error_handler.FitnessManagerErrorHandler
 import ru.alexbur.fintess_manager.common_presentation.mvi.Navigation
+import ru.alexbur.fintess_manager.common_presentation.utils.computeAvatarGradient
 import ru.alexbur.fintess_manager.feature.clients.domain.interactor.ClientsInteractor
 import ru.alexbur.fintess_manager.feature.clients.domain.models.Client
 import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientsPage
@@ -57,14 +58,7 @@ internal class ClientsViewModel(
     fun onClientClicked(client: ClientItem) {
         viewModelScope.launch {
             _viewEvent.send(
-                Navigation(
-                    ClientTrainingsRoute(
-                        clientId = client.id,
-                        initialName = client.name,
-                        initialInitials = client.initials,
-                        initialAvatarGradient = client.avatarGradient,
-                    ),
-                ),
+                Navigation(ClientTrainingsRoute(relationshipId = client.id)),
             )
         }
     }
@@ -78,9 +72,8 @@ internal class ClientsViewModel(
             interactor.getClients(limit = limit, offset = offset)
                 .onSuccess { page: ClientsPage ->
                     hasMorePages = page.clients.size == limit
-                    val startIndex = if (isNextPage) _viewState.value.clients.size else 0
-                    val newItems = page.clients.mapIndexed { i, client ->
-                        client.toClientItem(index = startIndex + i)
+                    val newItems = page.clients.map { client ->
+                        client.toClientItem()
                     }
                     _viewState.update { state ->
                         state.copy(
@@ -103,12 +96,13 @@ internal class ClientsViewModel(
         }
     }
 
-    private fun Client.toClientItem(index: Int) = ClientItem(
+    private fun Client.toClientItem() = ClientItem(
         id = relationshipsId,
-        initials = name.split(" ").take(2).mapNotNull { it.firstOrNull()?.uppercaseChar() }.joinToString(""),
+        initials = name.split(" ").take(2).mapNotNull { it.firstOrNull()?.uppercaseChar() }
+            .joinToString(""),
         name = name,
         subtitle = buildSubtitle(count = remainingWorkouts, status = workoutsStatus),
-        avatarGradient = AvatarGradient.entries[index % AvatarGradient.entries.size],
+        avatarGradient = computeAvatarGradient(relationshipsId),
     )
 
     private fun buildSubtitle(count: Int, status: String?): String {

@@ -1,0 +1,2318 @@
+diff --git a/composeApp/src/commonMain/kotlin/ru/alexbur/fintess_manager/presentation/factory/ClientsComposeScreenFactory.kt b/composeApp/src/commonMain/kotlin/ru/alexbur/fintess_manager/presentation/factory/ClientsComposeScreenFactory.kt
+index f5cb7e1..3d22c7c 100644
+--- a/composeApp/src/commonMain/kotlin/ru/alexbur/fintess_manager/presentation/factory/ClientsComposeScreenFactory.kt
++++ b/composeApp/src/commonMain/kotlin/ru/alexbur/fintess_manager/presentation/factory/ClientsComposeScreenFactory.kt
+@@ -1,6 +1,8 @@
+ package ru.alexbur.fintess_manager.presentation.factory
+ 
+ import androidx.navigation.NavGraphBuilder
++import ru.alexbur.fintess_manager.feature.clients.presentation.ClientTrainingsRoute
++import ru.alexbur.fintess_manager.feature.clients.presentation.ClientTrainingsScreenFactory
+ import ru.alexbur.fintess_manager.feature.clients.presentation.ClientsRoute
+ import ru.alexbur.fintess_manager.feature.clients.presentation.ClientsScreenFactory
+ import ru.alexbur.fintess_manager.navigation.Navigator
+@@ -11,5 +13,9 @@ class ClientsComposeScreenFactory(
+ 
+     fun create(navigator: Navigator) = with(builder) {
+         create<ClientsRoute>(navigator, ClientsScreenFactory())
++        // Регистрация в том же NavGraphBuilder, что и ClientsRoute — критично: у таба Clients свой
++        // отдельный NavHost/NavController (MainScreen.kt TabContent), регистрация в app-level
++        // AppComposeScreenFactory сделала бы route недостижимым из таба Clients (см. plan.md).
++        create<ClientTrainingsRoute>(navigator, ClientTrainingsScreenFactory())
+     }
+ }
+diff --git a/docs/plans/client-trainings/plan.md b/docs/plans/client-trainings/plan.md
+new file mode 100644
+index 0000000..21de7aa
+--- /dev/null
++++ b/docs/plans/client-trainings/plan.md
+@@ -0,0 +1,569 @@
++---
++type: plan
++slug: client-trainings
++date: 2026-07-04
++status: approved
++spec: none
++risk_areas: []
++review_verdict: pass
++review_blockers: []
++---
++
++# Plan: Экран "Тренировки клиента"
++
++## Context & Decision
++
++Пользователь запросил новый экран (Figma node-id=6-250, скриншот приложен в сессии) — детальная
++карточка клиента с оставшимися тренировками, весом/ростом/возрастом, недельным day-selector'ом и
++списком тренировок на выбранный день. Переход на экран — по клику на клиента в списке
++(`feature-clients`, `ClientsScreen`), где клик сейчас никак не обработан. Решение реализовать
++экран уже принято пользователем; этот документ описывает КАК, а не ЧТО.
++
++Два блокирующих вопроса были закрыты пользователем до написания плана:
++1. Отсутствующие в бэкенде поля (вес/рост/возраст/дата начала клиента) и client-scoped тренировки
++   по дням будут отдаваться отдельным эндпоинтом по `relationship_id` (бэкенд разрабатывается
++   параллельно).
++2. Контракт подтверждён по аналогии с существующими `relationships/clients`:
++   `GET relationships/clients/{id}` (client detail) и
++   `GET relationships/clients/{id}/trainings?date=YYYY-MM-DD` (тренировки на дату).
++
++## Technical Approach
++
++**Архитектура — Clean Architecture + MVI, идентично `feature-clients`/`feature-calendar`.** Весь
++новый код — в модуле `feature-clients` (никаких новых модулей), пакет
++`ru.alexbur.fintess_manager.feature.clients` (директория `feature/clients/...`, как уже принято в
++этом модуле — в отличие от `feature.calendar`/`feature.login`, которые физически используют
++директорию с точкой в имени).
++
++### Домен (`domain/models/`)
++
++```kotlin
++internal data class ClientDetail(
++    val relationshipsId: String,
++    val name: String,
++    val remainingWorkouts: Int,
++    val workoutsStatus: String?,
++    val weightKg: Double,
++    val heightCm: Int,
++    val age: Int,
++    val clientSince: LocalDate, // kotlinx.datetime — используется в feature-calendar, но НЕ является
++                                 // зависимостью feature-clients сегодня: добавляется явно в T-1 (см.
++                                 // Affected Files, Decisions Made — plan-stage dependency gate)
++)
++
++internal data class ClientTraining(
++    val id: Long,
++    val startTime: String,   // "08:00"
++    val endTime: String,     // "09:00"
++    val durationMinutes: Int,
++    val title: String,       // "Силовая"
++    val status: ClientTrainingStatus,
++)
++
++internal enum class ClientTrainingStatus {
++    ACTIVE, SOON;
++    companion object {
++        fun create(value: String) = entries.find { it.name.equals(value, ignoreCase = true) } ?: SOON
++    }
++}
++```
++
++`ClientTrainingStatus.create` копирует паттерн `Appointment.Status.create` из `feature-calendar`
++(fallback на `SOON` при неизвестном значении с бэкенда — тот же safe-default, что уже принят в
++проекте).
++
++### Data-слой (`data/`)
++
++DTO по аналогии с `ClientResponse`/`AppointmentResponse` (snake_case через `@SerialName`):
++
++```kotlin
++@Serializable
++internal data class ClientDetailResponse(
++    @SerialName("relationships_id") val relationshipsId: String,
++    @SerialName("first_name") val firstName: String,
++    @SerialName("last_name") val lastName: String,
++    @SerialName("remaining_workouts") val remainingWorkouts: Int,
++    @SerialName("workouts_status") val workoutsStatus: String? = null,
++    @SerialName("weight_kg") val weightKg: Double,
++    @SerialName("height_cm") val heightCm: Int,
++    val age: Int,
++    @SerialName("client_since") val clientSince: String, // ISO "2026-03-01"
++)
++
++@Serializable
++internal data class ClientTrainingResponse(
++    val id: Long,
++    @SerialName("start_time") val startTime: String,
++    @SerialName("end_time") val endTime: String,
++    @SerialName("duration_minutes") val durationMinutes: Int,
++    val title: String,
++    val status: String,
++)
++
++@Serializable
++internal data class ClientTrainingsResponse(
++    val trainings: List<ClientTrainingResponse>,
++)
++```
++
++> **Открытый вопрос (non-blocking):** точные имена JSON-полей не подтверждены дословно (бэкенд
++> ещё в разработке) — только пути `GET relationships/clients/{id}` и
++> `GET relationships/clients/{id}/trainings?date=...`. Поля выше — лучшее приближение по стилю
++> существующих DTO. Если бэкенд пришлёт другие имена — правится только
++> `ClientDetailResponse`/`ClientTrainingResponse` + маппер, доменный слой и presentation не
++> затрагиваются.
++
++`ClientTrainingsApi` (новый класс, `data/api/`, тот же стиль что `ClientsApi`/`CalendarApi` — обычный
++Koin `single`, без retrofit-annotations):
++
++```kotlin
++internal class ClientTrainingsApi(private val client: HttpClient) {
++    suspend fun getClientDetail(clientId: String): ClientDetailResponse =
++        client.get("relationships/clients/$clientId").body()
++
++    suspend fun getClientTrainings(clientId: String, date: String): ClientTrainingsResponse =
++        client.get("relationships/clients/$clientId/trainings") {
++            parameter("date", date)
++        }.body()
++}
++```
++
++`ClientDetailMapper`/`ClientTrainingMapper` — плоские функции-мапперы, тот же стиль что
++`ClientsMapper.map(dto)` (`data/mapper/ClientsMapper.kt:6-13`). `ClientDetailMapper` парсит
++`clientSince` через `LocalDate.parse(dto.clientSince)`.
++
++`ClientTrainingsRepository`/`ClientTrainingsRepositoryImpl` — интерфейс в domain, реализация в data,
++`withContext(dispatcherProvider.io())`, идентично `ClientsRepositoryImpl`
++(`data/repository/ClientsRepositoryImpl.kt:16-23`).
++
++`ClientTrainingsInteractor` — тонкая обёртка `safeRunCatching` (core/utils/RunCatching.kt), два
++метода `getClientDetail(clientId)` и `getClientTrainings(clientId, date)`, тот же стиль что
++`ClientsInteractor.kt:9-11`.
++
++### Presentation (MVI)
++
++`ClientTrainingsAction` (sealed class): только `DaySelected(dayNumber: Int)` и `Retry` (детейл) +
++`RetryTrainings` (день). **Без `NextWeek`/`PreviousWeek`** — в отличие от `feature-calendar`,
++дизайн (скриншот) не показывает стрелки навигации по неделе: week-strip показывает фиксированную
++текущую неделю (Пн–Вс, с сегодняшним днём внутри), день можно только выбрать кликом.
++
++`ClientTrainingsViewState` — единое состояние с двумя независимыми флагами загрузки/ошибки:
++`isDetailLoading`/`isDetailError` (профиль клиента — вес/рост/возраст/оставшиеся тренировки/дата
++начала) и `isTrainingsLoading`/`isTrainingsError` (список тренировок конкретного дня). **Ни один из
++них не заменяет весь экран** — оба локализованы в своей секции UI (см. § UI ниже и Decisions Made,
++исправлено после review: полноэкранная замена при ошибке детейла обесценивала бы уже успешно
++загруженный список тренировок в ровно том сценарии, который сам план называет вероятным ближайшим
++— бэкенд-эндпоинты готовы не одновременно):
++
++```kotlin
++internal data class ClientTrainingsViewState(
++    val clientName: String,        // из route (initialName) до ответа getClientDetail, затем — реальное имя
++    val initials: String,          // из route (initialInitials), не пересчитывается
++    val avatarGradient: AvatarGradient, // из route (initialAvatarGradient) — совпадает с цветом в списке клиентов
++    val isDetailLoading: Boolean = true,
++    val isDetailError: Boolean = false,
++    val clientSinceText: String = "",
++    val remainingWorkouts: Int = 0,
++    val workoutsStatusText: String? = null,
++    val weightText: String = "",
++    val heightText: String = "",
++    val ageText: String = "",
++    val days: List<TrainingDay> = emptyList(),
++    val selectedDayNumber: Int = 0,
++    val sectionTitle: String = "",
++    val trainings: List<ClientTrainingItem> = emptyList(),
++    val isTrainingsLoading: Boolean = true, // review fix cycle 2: симметрично isDetailLoading — обе
++                                              // загрузки стартуют в init{} одинаково, дефолт false
++                                              // допускал бы кратковременный показ "Тренировок нет"
++                                              // до того, как корутина выставит true
++    val isTrainingsError: Boolean = false,
++) : ViewState
++
++internal data class TrainingDay(val name: String, val number: Int, val isToday: Boolean, val date: LocalDate)
++internal data class ClientTrainingItem(val id: Long, val timeRange: String, val subtitle: String, val status: TrainingStatus)
++internal enum class TrainingStatus { Active, Soon }
++```
++
++`AvatarGradient` уже объявлен `internal enum class` в `ClientsViewState.kt` в том же пакете
++`ru.alexbur.fintess_manager.feature.clients.presentation` — переиспользуется без импорта.
++`clientName`/`initials`/`avatarGradient` **приходят через `ClientTrainingsRoute`** (см. § Route ниже),
++не пересчитываются на детейл-экране — `ClientsViewModel` уже вычислил их для строки списка
++(`ClientItem.name`/`.initials`/`.avatarGradient`), клик передаёт их дальше. Это даёт: (1) точное
++совпадение цвета/инициалов с тем, что пользователь только что видел в списке (устраняет
++hash-based-приближение из предыдущей версии плана и связанный с ним edge-case `abs(Int.MIN_VALUE)`
++overflow); (2) осмысленный header уже на первом кадре — до и во время ответа `getClientDetail`, и
++что важно — **даже если `getClientDetail` в итоге вернёт ошибку** (см. UI ниже).
++
++`ClientTrainingsViewModel(clientId: String, initialName: String, initialInitials: String,
++initialAvatarGradient: AvatarGradient, interactor: ClientTrainingsInteractor, errorHandler:
++FitnessManagerErrorHandler)`:
++
++- Строит неделю (Пн-старт, `kotlinx.datetime.Clock.System.now()` + `LocalDate.plus/minus`, тот же
++  approach что `CalendarViewModel.kt:27-39`), но **с датой на каждый `TrainingDay`** (не только
++  номером дня) — нужна для запроса `getClientTrainings(clientId, date)` по выбранному дню.
++- `init {}` инициализирует state с `clientName = initialName`, `initials = initialInitials`,
++  `avatarGradient = initialAvatarGradient` (сразу, не дожидаясь сети), затем запускает ДВА
++  независимых `viewModelScope.launch`: (1) `loadClientDetail()` → `interactor.getClientDetail(clientId)`,
++  обновляет `isDetailLoading`/`isDetailError`/`clientSinceText`/`remainingWorkouts`/
++  `workoutsStatusText`/вес-рост-возраст (и, при успехе, перезаписывает `clientName`/`initials`
++  реальными данными детейла — `initialName` используется только как **временная заглушка** до
++  ответа); (2) `loadTrainings(today)` → `interactor.getClientTrainings(clientId,
++  date=today.toString())`, обновляет `isTrainingsLoading`/`trainings`/`sectionTitle`. Оба идут
++  параллельно — ошибка одного не блокирует другой ни на уровне state, ни на уровне UI (см. § UI).
++- `obtainAction(DaySelected(dayNumber))` находит `LocalDate` для `dayNumber` в текущей неделе и
++  вызывает `loadTrainings(date)` заново — **сетевой запрос при каждой смене дня** (контракт бэкенда
++  на `date`, а не диапазон — отличие от `CalendarViewModel`, который делает один запрос на всю
++  неделю и фильтрует клиентски, `CalendarViewModel.kt:89-102`). **Race-guard:** перед запуском нового
++  запроса предыдущая in-flight корутина тренировок отменяется — `private var trainingsJob: Job? =
++  null` в `loadTrainings`: `trainingsJob?.cancel(); trainingsJob = viewModelScope.launch { … }`.
++  Без этого быстрое переключение дней могло бы применить более медленный ответ на *предыдущий* день
++  поверх более свежего выбора (state показал бы тренировки не того дня, что подсвечен в
++  week-selector).
++- `obtainAction(Retry)` — повтор `loadClientDetail()`. `obtainAction(RetryTrainings)` — повтор
++  `loadTrainings(currentSelectedDate)`.
++- **Форматирование — вынесено в отдельный файл чистых функций** `presentation/
++  ClientTrainingsFormatters.kt` (`internal`, без зависимости от `ViewModel`/coroutines), чтобы быть
++  напрямую unit-тестируемым в T-12 (см. Risks — предыдущая версия плана ошибочно утверждала, что
++  форматтеры покрываются тестами мапперов, хотя физически живут в presentation, а не в data-слое):
++  - `formatWeight(kg: Double): String` — **без `String.format`, недоступен в `commonMain` KMP без
++    JVM actual**: `val tenths = (kg * 10).roundToInt(); "${tenths / 10}.${abs(tenths % 10)}"` →
++    `"68.4"`.
++  - `formatClientSince(date: LocalDate): String` — фиксированный список 12 имён месяцев в
++    родительном падеже (`"января", "февраля", "марта", …`), индекс `date.monthNumber - 1` →
++    `"${date.dayOfMonth} ${monthGenitive[date.monthNumber - 1]} ${date.year}"`.
++  - `buildSectionTitle(count: Int, isToday: Boolean, dayName: String): String` — тот же плюрализатор
++    что `CalendarViewModel.buildSectionTitle` (кол-во тренировок → "тренировка"/"тренировки"/
++    "тренировок"), логика идентична `CalendarViewModel.kt:127-136`.
++  - `computeInitials(name: String): String` — та же логика что `ClientsViewModel.toClientItem`
++    (`name.split(" ").take(2).mapNotNull { it.firstOrNull()?.uppercaseChar() }.joinToString("")`) —
++    используется ViewModel'ом только при перезаписи `clientName`/`initials` реальными данными
++    детейла (шаг (1) выше), не при инициализации (там уже готовые `initialInitials` из route).
++  `ClientTrainingsViewModel` вызывает эти функции, но сама логика тестируется без него.
++
++### UI (`presentation/content/ClientTrainingsScreenContent.kt`)
++
++Все композаблы — новые `private`/`internal` внутри `feature-clients`, **не извлекаются** в `uikit`
++(см. Decisions Made — третье дублирование week-selector/status-pill паттерна принято сознательно,
++чтобы не трогать рабочий `feature-calendar` в рамках этой задачи).
++
++- Обёртка `BaseScreen(modifier = ....background(AppColors.BgScreen))` — **`isLoading` параметр не
++  используется** (не передаём ни `isDetailLoading`, ни `isTrainingsLoading` — оба локализованы в
++  своих секциях, см. ниже), `toolbarState = null` (как и в `CalendarScreenContent.kt:31-35`) —
++  переиспользуем `BaseScreen` только как контейнер-`Box`, ради консистентности с
++  `CalendarScreenContent`. `BaseScreen`'s `TopAppBar` не используется вовсе (Material-дефолтный вид
++  не совпадает с тёмной дизайн-системой скриншота — в проекте нет `Theme.kt`/`MaterialTheme`-
++  кастомизации). Вместо него — собственный header-composable `ClientTrainingsHeader(onBackClick)`,
++  тот же паттерн, что уже использует `ClientsHeader`/`ScreenTitle` (hand-rolled Row): круглый box
++  **48dp** (не 40dp — минимальный рекомендованный touch target; визуальный круг внутри box может
++  быть меньше) `AppColors.BgDayCell` с текстом `"<"` и
++  `Modifier.semantics { contentDescription = "Назад" }` (в проекте `contentDescription` сегодня
++  используется только в `MainScreen.kt:192` — здесь тот же паттерн, обязателен для screen reader,
++  т.к. глиф `"<"` без описания читается TalkBack/VoiceOver буквально как "меньше"), затем заголовок
++  "Тренировки клиента" (20sp Bold).
++- `ClientHeaderRow` — аватар (реюз `ClientAvatar`-паттерна из `ClientsScreenContent.kt:230-263`,
++  локальная копия с тем же brush-подходом), используя `state.avatarGradient`/`state.initials`
++  (из route, см. § Presentation) + имя (`state.clientName`). Подпись `"Клиент — с
++  {clientSinceText}"` рендерится **только когда `clientSinceText.isNotBlank()`** — до ответа
++  `getClientDetail()` (и persistently, если он завершился ошибкой) под именем ничего не выводится,
++  а не пустой текст `"Клиент — с "` (review fix, cycle 2: `clientSinceText` — единственное поле
++  в этой "always visible" Row, которое остаётся сетевым по природе — имя/инициалы/аватар пришли из
++  route и всегда заполнены, а "с {дата}" — нет).
++  **Если `isDetailError == true`** — секция ниже (карточка + статы) заменяется на локальный блок
++  "Не удалось загрузить профиль" + кнопка "Повторить" (`Retry`), **но эта Row с аватаром/именем
++  остаётся видимой** (данные уже есть из route) — заменяется только то, что реально недоступно без
++  сети.
++- `RemainingWorkoutsCard` + `StatsRow` — видимы только когда `!isDetailError`; при `isDetailLoading`
++  показывают skeleton/пустое состояние (не блокируют весь экран через `BaseScreen(isLoading=...)`,
++  которое было бы избыточно — header уже отрисован). `RemainingWorkoutsCard` — Box с
++  `Brush.linearGradient` на новых токенах `AppColors` (см. ниже), `RoundedCornerShape(20.dp)`, текст
++  "ОСТАЛОСЬ ТРЕНИРОВОК" (11sp, letter-spacing) и крупное число `remainingWorkouts` (40sp+ Bold) —
++  оба сплошным непрозрачным `Color.White`. **Расчёт WCAG-контраста на заявленных токенах
++  `GradientRedOrangeStart` (`#FF5C7A`) / `GradientRedOrangeEnd` (`#FF8C42`) не проходит AA** даже с
++  непрозрачным белым (≈2.97:1 / ≈2.31:1 против требуемых 4.5:1 для обычного текста и 3:1 для
++  крупного — review fix, cycle 2: откладывать решение до T-13 недостаточно, т.к. проблема уже
++  вычислима сейчас, а text-shadow формально не учитывается контраст-чекерами). **Решение — не
++  откладывается:** поверх градиента, под текстом, добавляется тёмный scrim —
++  `Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.15f)))`
++  вторым слоем `Box` между фоновым градиентом и текстовым контентом карточки (deterministic fix, не
++  зависит от точных цветов Figma — независимо повышает контраст текста поверх любого фона).
++  Финальная визуальная проверка на реальных цветах Figma — в T-13, но с этим scrim-слоем уже
++  заложенным, а не как условное "если не пройдёт". Затем `workoutsStatusText` строкой, если не null
++  (аналогично nullable `workoutsStatus` в списке — `ClientsViewModel.buildSubtitle`).
++- `StatsRow` — три `StatCard(label, value)` в `Row(Arrangement.spacedBy)`, фон `AppColors.BgDayCell`
++  как `SearchBar`/`DayCell`, те же 14dp corner radius.
++- `WeekDaySelector` — `Row(Arrangement.SpaceBetween)` из 7 `TrainingDayCell` (43x62dp,
++  `RoundedCornerShape(14.dp)`, выбранный — `Brush.horizontalGradient(Purple, PurpleEnd)`, как
++  `DayCell` в `feature-calendar/.../ScreenTitle.kt:125-168`) — **без** `IconButton`-стрелок (не
++  часть проверенного дизайна; см. Open Questions — не исключён как fast-follow).
++  Клик по дню — `TrainingDayCell.onClick`, `Modifier.clickable(role = Role.Button, …)` +
++  `Modifier.semantics { contentDescription = "${day.name}, ${day.number}, выбрать день" }` (тот же
++  a11y-пробел, что у back-button — унаследованный от `DayCell`, но закрываем его здесь, раз уже
++  трогаем компонент).
++- `SectionHeader(title)` + содержимое секции тренировок — **три взаимоисключающих состояния**,
++  явно (не как решение реализующего разработчика на месте):
++  1. `isTrainingsLoading == true` → маленький `CircularProgressIndicator` по центру под
++     `SectionHeader`, список **скрыт** на время запроса (не оставляем старый список от предыдущего
++     дня видимым — это было бы неоднозначно с пунктом Race-guard в ViewModel).
++  2. `isTrainingsError == true` → инлайновый блок "Не удалось загрузить тренировки" + кнопка
++     "Повторить" (`RetryTrainings`) — **не** блокирует остальной экран.
++  3. Иначе — список `TrainingCard` (та же визуальная форма что `WorkoutCard`/`WorkoutStatusPill`,
++     `ScreenTitle.kt:180-241`, но текст двух строк другой: строка 1 `"${item.timeRange}"` (уже
++     "08:00 — 09:00" из ViewModel), строка 2 `item.subtitle` (уже "Силовая - 60 минут" из
++     ViewModel) — **не** `"{time} — {duration}"` / `"{title} · {trainer}"`, т.к. здесь нет
++     отдельного "trainer"-поля), либо, если `trainings.isEmpty()`, короткий текст "Тренировок нет".
++
++### Новые цветовые токены (`uikit/AppColors.kt`)
++
++```kotlin
++val GradientRedOrangeStart = Color(0xFFFF5C7A)
++val GradientRedOrangeEnd = Color(0xFFFF8C42)
++```
++
++Значения — те же, что уже используются (но не централизованы) для `AvatarGradient.RedOrange` в
++`ClientsScreenContent.kt:239-241` — визуально максимально близко к оранжево-розовому градиенту
++карточки "ОСТАЛОСЬ ТРЕНИРОВОК" на скриншоте. `ClientsScreenContent.kt` **не трогаем** (его локальные
++`Color(0xFFFF5C7A)` литералы остаются как есть — минимальный diff, не рефакторинг существующего
++файла в рамках этой задачи).
++
++### Route / Factory / DI / навигация
++
++```kotlin
++@Serializable
++data class ClientTrainingsRoute(
++    val clientId: String,
++    val initialName: String,
++    val initialInitials: String,
++    val initialAvatarGradient: AvatarGradient, // enum — сериализуется kotlinx.serialization без доп. аннотаций
++) : Route  // публичный — как ClientsRoute, нужен composeApp
++
++class ClientTrainingsScreenFactory : ScreenFactory<ClientTrainingsRoute> {
++    @Composable
++    override fun create(navigator: Navigator, route: ClientTrainingsRoute) {
++        ClientTrainingsScreen(navigator, route)
++    }
++}
++```
++
++Route несёт не только `clientId`, но и уже известные из списка `initialName`/`initialInitials`/
++`initialAvatarGradient` (см. § Presentation, Decisions Made — устраняет "пустой экран" на
++loading/error и hash-based градиент из предыдущей версии плана).
++
++`ClientTrainingsRoute`/`ClientTrainingsScreenFactory` — **публичные** (не `internal`), т.к. на них
++ссылается `composeApp` (другой модуль) — консистентно с существующими `ClientsRoute`/
++`ClientsScreenFactory` (`ClientsScreen.kt:38-48`), которые публичны по той же причине.
++
++`ClientTrainingsScreen` (сам composable) — `internal fun`, как `ClientsScreen`/`LoginScreen`:
++
++```kotlin
++@Composable
++internal fun ClientTrainingsScreen(
++    navigator: Navigator,
++    route: ClientTrainingsRoute,
++    viewModel: ClientTrainingsViewModel = koinViewModel {
++        ParametersHolder(mutableListOf(route.clientId, route.initialName, route.initialInitials, route.initialAvatarGradient))
++    },
++) {
++    val state by viewModel.viewState.collectAsStateWithLifecycle()
++    val showSnackbar = LocalSnackbar.current
++    LaunchedEffect(Unit) {
++        viewModel.viewEvent.collect { event -> if (event is ShowSnackBar) showSnackbar(event.settings) }
++    }
++    ClientTrainingsScreenContent(
++        state = state,
++        onAction = viewModel::obtainAction,
++        onBackClick = navigator::popBackStack,
++    )
++}
++```
++
++`koinViewModel { ParametersHolder(mutableListOf(...)) }` — тот же паттерн из `LoginScreen.kt:33`,
++расширенный на 4 параметра вместо одного; Koin резолвит примитивы конструктора
++`ClientTrainingsViewModel` из `parametersOf` по порядку, т.к. `String`/`AvatarGradient` не
++резолвятся из графа (тот же механизм, что уже работает для `mainRoute: Route` в `LoginViewModel`).
++Единственное отличие от прецедента `LoginScreen` — там параметр статичен (константный `MainRoute`),
++здесь параметры приходят из динамического `route`, восстановленного Navigation-Compose из back
++stack (включая process death) через `toRoute<T>()` до вызова `ClientTrainingsScreen` — сам
++`ParametersHolder`-механизм это не меняет, т.к. к моменту вызова `route` уже материализован.
++
++**DI** — расширяется существующий `clientsModule` (`di/ClientsModule.kt`), новый модуль не
++создаётся:
++
++```kotlin
++singleOf(::ClientTrainingsApi)
++factoryOf(::ClientDetailMapper)
++factoryOf(::ClientTrainingMapper)
++factoryOf(::ClientTrainingsInteractor)
++factoryOf(::ClientTrainingsRepositoryImpl) { bind<ClientTrainingsRepository>() }
++viewModel { parameters ->
++    ClientTrainingsViewModel(parameters.get(), parameters.get(), parameters.get(), parameters.get(), get(), get())
++}
++```
++
++**Критично (review fix, cycle 2):** регистрация — явная `viewModel { parameters -> … }`, **не**
++`viewModelOf(::ClientTrainingsViewModel)`. Проверено по исходникам `koin-core-viewmodel` (`ksrc`,
++версия зафиксирована в `libs.versions.toml`) и по факту: `viewModelOf(::X)` разворачивается в
++`new(constructor)`, который резолвит каждый параметр конструктора обычным `Scope.get<T>()` из
++графа Koin, **полностью игнорируя** `ParametersHolder`, переданный в `koinViewModel {
++ParametersHolder(...) }` — вложенный `get()` создаёт для себя пустой `ParametersHolder`, а не
++наследует внешний. Т.к. `clientId`/`initialName`/`initialInitials`/`initialAvatarGradient` не
++зарегистрированы как биндинги, `viewModelOf` гарантированно бросил бы `NoDefinitionFoundException`
++в рантайме при первом клике на клиента (T-13, шаг 2) — **компиляция это не поймала бы**, баг
++всплыл бы только на L5. Прецедент `LoginScreen.kt:33`, на который ссылалась предыдущая версия
++плана, на самом деле работает не через `viewModelOf`, а через `LoginModule.kt:16-18`:
++`viewModel { parameters -> LoginViewModel(parameters.get(), get(), get()) }` — именно эта форма
++реально расходует `ParametersHolder` (`parameters.get<T>()` резолвит позиционно по порядку вызовов,
++`getIndexedValue` в терминах Koin), и именно её копирует `ClientTrainingsViewModel`-биндинг выше:
++4 последовательных `parameters.get()` (clientId, initialName, initialInitials,
++initialAvatarGradient — порядок вызовов зеркалит порядок конструктора и порядок
++`mutableListOf(...)` в `ParametersHolder`), затем `get()`/`get()` для `interactor`/`errorHandler` из
++графа.
++
++**Навигация — клик по клиенту:**
++1. `ClientsScreenContent.kt` — добавить `onClientClick: (ClientItem) -> Unit` параметр (весь
++   `ClientItem`, не только id — нужны `name`/`initials`/`avatarGradient` для route) в
++   `ClientsScreenContent`, прокинуть в `ClientsCard` → `ClientRow`, добавить
++   `Modifier.clickable(role = Role.Button, onClick = { onClientClick(client) })` +
++   `Modifier.semantics { contentDescription = "Клиент ${client.name}" }` на `Row` в `ClientRow`
++   (`ClientsScreenContent.kt:194-200`, сейчас без `clickable`).
++2. `ClientsViewModel.kt` — новый метод
++   `fun onClientClicked(client: ClientItem) { _viewEvent.send(Navigation(ClientTrainingsRoute(client.id, client.name, client.initials, client.avatarGradient))) }`.
++3. `ClientsScreen.kt` — убрать `@Suppress("UNUSED_PARAMETER")` с `navigator` (`ClientsScreen.kt:19`),
++   добавить ветку `is Navigation -> navigator.navigateTo(event.route)` в `LaunchedEffect`-коллектор
++   (сейчас только `ShowSnackBar`, `ClientsScreen.kt:26-28`), прокинуть `onClientClick =
++   viewModel::onClientClicked` в `ClientsScreenContent`.
++4. `ClientsComposeScreenFactory.kt` (`composeApp`) — добавить второй вызов в теле `create()`:
++   `create<ClientTrainingsRoute>(navigator, ClientTrainingsScreenFactory())`, **в том же
++   `NavGraphBuilder`**, что и `ClientsRoute` — критично, т.к. у таба Clients свой отдельный
++   `NavHost`/`NavController` (`MainScreen.kt` `TabContent`, ~97-134) и регистрация в
++   app-level `AppComposeScreenFactory` сделала бы route недостижимым из таба Clients.
++
++`MainScreen.kt` и `AppComposeScreenFactory.kt` — **не меняются** (регистрация полностью
++инкапсулирована внутри `ClientsComposeScreenFactory`).
++
++## Affected Modules & Files
++
++| Path | Change | Note |
++|---|---|---|
++| `feature-clients/.../domain/models/ClientDetail.kt` | New | Domain-модель детейла клиента |
++| `feature-clients/.../domain/models/ClientTraining.kt` | New | Domain-модель тренировки + `ClientTrainingStatus` |
++| `feature-clients/.../domain/repository/ClientTrainingsRepository.kt` | New | Интерфейс |
++| `feature-clients/.../domain/interactor/ClientTrainingsInteractor.kt` | New | `safeRunCatching`-обёртка |
++| `feature-clients/.../data/models/response/ClientDetailResponse.kt` | New | DTO |
++| `feature-clients/.../data/models/response/ClientTrainingResponse.kt` | New | DTO |
++| `feature-clients/.../data/models/response/ClientTrainingsResponse.kt` | New | DTO-обёртка списка |
++| `feature-clients/.../data/api/ClientTrainingsApi.kt` | New | Ktor GET-запросы |
++| `feature-clients/.../data/mapper/ClientDetailMapper.kt` | New | DTO → domain |
++| `feature-clients/.../data/mapper/ClientTrainingMapper.kt` | New | DTO → domain |
++| `feature-clients/.../data/repository/ClientTrainingsRepositoryImpl.kt` | New | `withContext(dispatcherProvider.io())` |
++| `feature-clients/.../presentation/ClientTrainingsAction.kt` | New | `DaySelected`/`Retry`/`RetryTrainings` |
++| `feature-clients/.../presentation/ClientTrainingsViewState.kt` | New | State + `TrainingDay`/`ClientTrainingItem`/`TrainingStatus` |
++| `feature-clients/.../presentation/ClientTrainingsFormatters.kt` | New | Чистые функции: `formatWeight`/`formatClientSince`/`buildSectionTitle`/`computeInitials` — вынесены из ViewModel ради unit-тестируемости (T-12) |
++| `feature-clients/.../presentation/ClientTrainingsViewModel.kt` | New | MVI, две независимые загрузки, race-guard на смену дня |
++| `feature-clients/.../presentation/ClientTrainingsScreen.kt` | New | Composable + `ClientTrainingsRoute` (4 поля) + `ClientTrainingsScreenFactory` |
++| `feature-clients/.../presentation/content/ClientTrainingsScreenContent.kt` | New | Вся UI-компоновка экрана, независимые loading/error секции |
++| `feature-clients/.../di/ClientsModule.kt` | Modified | Добавлены биндинги нового стека |
++| `feature-clients/.../presentation/content/ClientsScreenContent.kt` | Modified | `onClientClick: (ClientItem) -> Unit` параметр + `clickable`+`semantics` на `ClientRow` |
++| `feature-clients/.../presentation/ClientsViewModel.kt` | Modified | `onClientClicked(client: ClientItem)` → `Navigation` event с полным route |
++| `feature-clients/.../presentation/ClientsScreen.kt` | Modified | Ветка `Navigation` в коллекторе, снят `@Suppress` |
++| `composeApp/.../presentation/factory/ClientsComposeScreenFactory.kt` | Modified | Регистрация `ClientTrainingsRoute` в том же NavGraphBuilder |
++| `uikit/AppColors.kt` | Modified | Добавлены `GradientRedOrangeStart`/`GradientRedOrangeEnd` |
++| `feature-clients/build.gradle.kts` | **Modified — обязательно** | (1) `implementation(libs.kotlinx.datetime)` в `commonMain.dependencies` — модуль сегодня НЕ имеет этой зависимости (только `feature-calendar` её объявляет), а T-1/T-2/T-8 вводят `LocalDate`/`Clock` в `feature-clients`; версия `0.6.1` уже зафиксирована в `libs.versions.toml` и используется в проекте — просто подключаем тот же alias, доп. freshness/CVE-проверка не требуется (см. Decisions Made). (2) `commonTest` source set + `kotlin.test` — первое добавление тестов в модуле (см. T-12) |
++| `feature-clients/src/commonTest/.../ClientDetailMapperTest.kt` | New | Unit-тест маппера |
++| `feature-clients/src/commonTest/.../ClientTrainingMapperTest.kt` | New | Unit-тест маппера |
++| `feature-clients/src/commonTest/.../ClientTrainingsFormattersTest.kt` | New | Unit-тесты чистых форматтеров (вес, дата, плюрализатор, `ClientTrainingStatus.create` fallback) |
++
++## Decisions Made
++
++| Decision | Rationale | Alternatives rejected |
++|---|---|---|
++| Весь код — внутри `feature-clients`, новый модуль не создаётся | Экран — детейл клиента, домен уже там; проект не заводит отдельный модуль на один экран (см. `feature-calendar`/`feature-clients` — 1 модуль = 1 фича-поверхность, не 1 экран) | Отдельный `feature-client-detail` — лишнее дробление для одного экрана |
++| UI-компоненты (day-selector, status-pill, avatar, card) — дублируются локально в `feature-clients`, НЕ извлекаются в `uikit` | Минимальный diff и риск: extraction потребовал бы менять `feature-calendar` (рабочий, недавно стабилизированный код, commit `5dce350`) без прямой необходимости для этой задачи | Извлечение в `uikit`/`common-presentation` — правильный ход по Rule-of-Three (третье дублирование), но откладывается как отдельный tech-debt follow-up, не блокирует этот экран |
++| Кастомный header (back-button box + title) вместо `BaseScreen.toolbarState` | В проекте нет кастомизации `MaterialTheme` — `BaseScreen`'s `TopAppBar` дал бы Material-дефолтный вид, не совпадающий с тёмной дизайн-системой скриншота; весь остальной проект уже хендроллит header-composables (`ClientsHeader`, `ScreenTitle`) | Использовать `BaseScreen(toolbarState=...)` — первый прецедент его реального использования, но визуально разошёлся бы с дизайном |
++| Сетевой запрос тренировок при каждой смене дня (не одна неделя целиком + клиентский фильтр) | Подтверждённый бэкенд-контракт — `GET .../trainings?date=YYYY-MM-DD`, per-day, не диапазон, в отличие от `calendar/appointments` | Один запрос на неделю (как Calendar) — невозможно с этим контрактом без изменения бэкенда |
++| Без стрелок навигации по неделе (`NextWeek`/`PreviousWeek`) | Дизайн (скриншот) показывает только текущую неделю без контролов смены недели | Копировать полный `CalendarAction` — добавило бы неиспользуемый UI/логику вне скоупа дизайна; см. Open Questions — не финальное решение продукта, а вывод из предоставленного макета |
++| Аватар-градиент/имя/инициалы на детейл-экране передаются через `ClientTrainingsRoute` (не пересчитываются на новом экране) | (Review fix) `ClientsViewModel` уже вычислил их для строки списка — переиспользование даёт точное совпадение с тем, что видел пользователь, и убирает "пустой экран" на loading/error (см. Presentation, Risks) | Hash-based градиент по `clientId` (предыдущая версия плана) — не совпадал бы с цветом в списке и содержал edge-case `abs(Int.MIN_VALUE)` overflow |
++| Ошибка загрузки client detail (`isDetailError`) не заменяет весь экран — только секция карточка+статы; header (аватар/имя/дата) и секция тренировок остаются независимо видимыми/интерактивными | (Review fix) Полноэкранная замена обесценивала бы уже успешно загруженный список тренировок ровно в сценарии, который план сам называет вероятным ближайшим — бэкенд-эндпоинты готовы не одновременно | Полноэкранный error-блок как в `ClientsScreenContent.kt:55-69` — корректен там (один источник данных), но здесь два независимых источника, и полноэкранная ошибка ломает независимость на уровне UX |
++| Смена дня отменяет предыдущий in-flight запрос тренировок (`trainingsJob?.cancel()` перед новым `launch`) | (Review fix) Без этого более медленный ответ на предыдущий день мог прийти позже и перезаписать state поверх более свежего выбора — race condition, показывающий тренировки не того дня | Сравнивать `dayNumber` ответа с текущим `selectedDayNumber` перед применением — тоже валидно, но `Job.cancel()` проще и не тратит сетевой ответ на выброс |
++| Ручное форматирование веса (`(kg*10).roundToInt()`) вместо `String.format("%.1f", kg)`, вынесено в отдельный тестируемый файл `ClientTrainingsFormatters.kt` | `String.format` — JVM-only, недоступен в `commonMain` KMP (Android+iOS target); вынос в чистые функции нужен для T-12 (см. Risks — review указал, что тесты мапперов не покрывают presentation-логику) | `"%.1f".format(kg)` — не скомпилируется на iOS target; форматтеры как `private fun` внутри `ViewModel` — не тестируемы без coroutines/Koin-инфраструктуры |
++| Новые градиент-токены в `AppColors.kt`, но существующий `ClientsScreenContent.kt` не рефакторится под них | Минимальный diff — не трогать соседний рабочий файл ради косметической консолидации в рамках этой задачи | Централизовать `AvatarGradient` цвета в `AppColors` заодно — отдельная задача рефакторинга |
++| `workoutsStatusText` рендерится как есть с бэкенда (уже готовая строка "Пора предложить продление!"), никакой client-side логики "нужно ли предлагать продление" | Поле `workouts_status` уже используется так в списке клиентов (`ClientsViewModel.buildSubtitle`) — тот же смысл переиспользуется | Вычислять порог `remainingWorkouts <= N` на клиенте — задваивание бизнес-логики, которая уже на бэкенде |
++| DI-регистрация `ClientTrainingsViewModel` — явная `viewModel { parameters -> … }`, не `viewModelOf(::…)` | (Review fix, cycle 2) `viewModelOf` резолвит параметры конструктора обычным `Scope.get<T>()`, игнорируя `ParametersHolder` — привело бы к `NoDefinitionFoundException` в рантайме при первом клике на клиента, не пойманному компиляцией. Реальный прецедент `LoginModule.kt:16-18` использует именно явную форму, а не `viewModelOf` | `viewModelOf(::ClientTrainingsViewModel)` — предыдущая версия плана ошибочно ссылалась на `LoginScreen.kt` как прецедент, не проверив `LoginModule.kt` |
++| Тёмный scrim (`Brush.verticalGradient` чёрного с alpha 0.35→0.15) поверх градиента карточки "ОСТАЛОСЬ ТРЕНИРОВОК", под текстом | (Review fix, cycle 2) Расчёт контраста на заявленных цветах токенов не проходит WCAG AA даже с непрозрачным белым текстом (≈2.3–3.0:1 против 4.5:1/3:1) — откладывать до T-13 без проактивного фикса означало бы почти гарантированный провал | Только непрозрачный белый текст без scrim — недостаточно по расчёту; text-shadow — не учитывается формальными контраст-чекерами |
++| `"Клиент — с {clientSinceText}"` рендерится только когда `clientSinceText.isNotBlank()` | (Review fix, cycle 2) Это единственное поле в "always visible" header row, которое остаётся сетевым — без условия пользователь видел бы обрубленный текст "Клиент — с " при loading/error | Дефолтить `clientSinceText` в какую-то заглушку ("…") — менее чисто, чем просто не рендерить строку до готовности |
++| `isTrainingsLoading` дефолтится в `true` (симметрично `isDetailLoading`) | (Review fix, cycle 2) Обе загрузки стартуют одинаково в `init{}` — асимметричный дефолт создавал риск кратковременного "Тренировок нет" до того, как корутина выставит `true` | Оставить `false` — полагается на порядок диспетчеризации корутины, не гарантирован |
++| `feature-clients` получает явную зависимость `implementation(libs.kotlinx.datetime)` в `build.gradle.kts` | (Review fix, plan-stage dependency gate — `dependencies.md`) Identification: нужен для `LocalDate`/`Clock` в новом domain/presentation коде (T-1, T-2, T-8). Freshness: версия `0.6.1` уже зафиксирована в `libs.versions.toml` и используется в проекте (`feature-calendar`) — подключаем тот же alias, не новую версию. Vulnerabilities: n/a — тот же JetBrains-артефакт, уже принятый в проект ранее для `feature-calendar`. API изучен через существующее использование в `CalendarViewModel.kt` | Считать зависимость модуля другого фича-модуля (`feature-calendar`) достаточной — ошибочно, Gradle-зависимости не транзитивны между sibling-модулями без `api(...)`-экспозиции, которой здесь нет |
++
++## Risks & Mitigations
++
++| Risk | Severity | Mitigation |
++|---|---|---|
++| Точные имена JSON-полей бэкенда для `client detail`/`trainings` не подтверждены (бэкенд в разработке параллельно) | major | Вся зависимость от формата изолирована в `ClientDetailResponse`/`ClientTrainingResponse` + два маппера — правка контракта не затрагивает domain/presentation/UI. Отмечено как non-blocking Open Question |
++| Полная L5-верификация (реальные данные с бэкенда) невозможна до готовности бэкенд-эндпоинтов | major | L5 в рамках этого плана ограничена: навигация, loading/error-состояния, построение недели — проверяются локально; полный рендеринг данных верифицируется отдельным проходом после готовности бэкенда (см. Verification & Sources, Out of Scope) |
++| `feature-clients` не имеет зависимости `kotlinx-datetime`, а новый код (T-1/T-2/T-8) на неё полагается | critical (review) → закрыт | `build.gradle.kts` явно правится в T-1 (см. Affected Files, Decisions Made) — версия `0.6.1` уже в `libs.versions.toml`, доп. проверка свежести/CVE не требуется |
++| UX: полноэкранная ошибка детейла обесценивала бы независимость двух загрузок ровно в вероятном сценарии (бэкенд частично готов) | critical (review) → закрыт | Ошибка детейла теперь локализована в секции карточка+статы, не заменяет весь экран (см. Presentation, UI, Decisions Made) |
++| Race condition при быстром переключении дней — ответ на предыдущий день мог перезаписать более свежий выбор | major (review) → закрыт | `trainingsJob?.cancel()` перед каждым новым запросом тренировок (см. Presentation, Decisions Made) |
++| `viewModelOf(::ClientTrainingsViewModel)` игнорирует `ParametersHolder` — рантайм-краш при первом клике на клиента, не ловится компиляцией | critical (review, cycle 2) → закрыт | Явная `viewModel { parameters -> … }`-регистрация, зеркалящая реальный `LoginModule.kt:16-18` (см. DI, Decisions Made) |
++| Контраст белого текста на градиентной карточке "ОСТАЛОСЬ ТРЕНИРОВОК" не проходит WCAG AA по расчёту на заявленных цветах токенов (≈2.3–3.0:1 против 4.5:1/3:1) | major (review, cycle 2) → закрыт | Тёмный scrim поверх градиента, под текстом (см. UI, Decisions Made) — не зависит от точных финальных цветов Figma, финальная визуальная проверка всё равно в T-13 |
++| `clientSinceText` пуст в "always visible" header row при loading/ошибке детейла — обрубленный текст "Клиент — с " | major (review, cycle 2) → закрыт | Строка рендерится только при `clientSinceText.isNotBlank()` (см. UI, Decisions Made) |
++| В проекте нет `commonTest` source set ни в одном модуле — первое добавление unit-тестов в репозитории | minor | Ограничить scope T-12 тремя файлами чистых функций (2 маппера + `ClientTrainingsFormatters`) — минимальная, дешёвая инфраструктура (`kotlin.test` в `commonTest`), не тянет coroutines-test/Turbine инфраструктуру для ViewModel |
++| Первый в проекте параметризованный `Route` — механизм не обкатан | minor | `toRoute<T>()` — стандартный механизм androidx Navigation-Compose type-safe routes, работает с `@Serializable data class` без изменений в `navigation`-модуле; проверяется компиляцией + L5 |
++| Дублирование UI-паттернов (day-selector/status-pill) растёт в третий раз | minor | Сознательно принято (см. Decisions Made) — зафиксировано как tech-debt в Out of Scope, не блокирует |
++
++## Verification & Sources
++
++| Source of truth | Type | Status | Sufficient for verification? |
++|---|---|---|---|
++| Figma node-id=6-250 (скриншот, приложен пользователем в сессии) | Figma-or-screenshots | present | Да — статичная композиция экрана (header, карточка, статы, week-selector, список тренировок с двумя статусами) полностью описана скриншотом; визуальное сравнение возможно построчно |
++| Подтверждённый бэкенд-контракт (пути эндпоинтов, от пользователя в диалоге) | requirements | present (пути) / absent (точные JSON-поля) | Частично — путей достаточно для реализации API-слоя; точные поля DTO — best-effort, изолированы в мапперах (см. Risks) |
++| Навигационное поведение ("клик по клиенту → переход") | requirements | present | Да — однозначно сформулировано пользователем в исходном запросе |
++
++**Testing strategy (pyramid levels):** L0 build (обязателен, стандартно) + L1 static (существующий
++lint/detekt конфиг проекта, если есть) + L2 unit (T-12 — три файла чистых функций: `ClientDetailMapper`,
++`ClientTrainingMapper` **и** `ClientTrainingsFormatters` — последний покрывает вес-форматтер,
++genitive-даты, плюрализатор и `ClientTrainingStatus.create` fallback; это реальная, а не машинная
++логика нового кода, вынесенная из `ViewModel` именно ради тестируемости без coroutines/Koin
++инфраструктуры — см. Decisions Made, review исправление) + L5 manual (T-13 — обязателен по
++routing-матрице `task-types.md`: это одновременно UI-фича с новой навигацией И инфраструктурное
++изменение — новый network-слой/DI; проверяется на эмуляторе: клик по клиенту → экран открывается с
++осмысленным header уже на первом кадре → корректные независимые loading/error состояния для детейла
++и тренировок → смена дня в week-selector → навигация назад). **L3/L4 (автоматизированные UI/E2E-
++тесты) сознательно не покрываются** — в проекте нет UI-test инфраструктуры ни для одного
++существующего экрана (включая `feature-calendar`, реализованный ранее без неё); заводить её с нуля
++непропорционально одному экрану — отслеживаемое исключение, не молчаливый пропуск. Полная
++верификация рендеринга реальных данных (вес/рост/возраст/тренировки) блокирована готовностью
++бэкенд-эндпоинтов — см. Out of Scope.
++
++## Out of Scope
++
++- Извлечение переиспользуемых UI-компонентов (day-selector, status-pill, avatar, card-container) в
++  `uikit`/`common-presentation` — сознательно отложено, см. Decisions Made. Follow-up на будущее.
++- Автоматизированные UI/E2E-тесты (L3/L4) — в проекте их нет вообще, не заводятся в рамках этой
++  задачи.
++- Полная L5-верификация с реальными данными бэкенда — блокирована незавершённой разработкой
++  эндпоинтов `GET relationships/clients/{id}` и `.../trainings`; допустима частичная верификация
++  (навигация, loading/error UI) до их готовности.
++- Централизация цветов `AvatarGradient` в `AppColors.kt` — не в рамках этой задачи (см. Decisions
++  Made).
++- Изменение стрелок/навигации по неделе, подгрузка соседних недель — не часть дизайна.
++
++## Open Questions
++
++- [non-blocking] Точные имена JSON-полей `ClientDetailResponse`/`ClientTrainingResponse` — уточнить
++  у бэкенда при готовности; изолировано в DTO+маппере, правится без каскада.
++- [non-blocking] Формат `duration_minutes` с бэкенда — число (минуты) или уже готовая строка типа
++  "60 минут"? План предполагает число + client-side "N минут"; если бэкенд пришлёт готовую строку —
++  тривиальная правка `ClientTrainingMapper`.
++- [non-blocking] Полная L5-верификация рендеринга реальных данных откладывается до готовности
++  бэкенд-эндпоинтов — короткий повторный acceptance-проход потребуется отдельно.
++- [non-blocking] Отсутствие стрелок prev/next для навигации по неделе выведено из Figma-скриншота
++  (не показывает контролов), но не переспрошено явно как продуктовое решение. Если тренеру нужно
++  смотреть тренировки клиента вне текущей недели — добавить `NextWeek`/`PreviousWeek` тем же
++  UI-паттерном, что уже есть в `feature-calendar`, отдельным fast-follow.
++- [non-blocking] Scrim на `RemainingWorkoutsCard` (alpha 0.35→0.15) — запас прочности для крупного
++  числа тонкий (≈3.16:1 против порога 3:1 на худшем сочетании: конец градиента, слабый край scrim);
++  T-13 шаг 7 должен быть реальным замером/визуальной проверкой на итоговых цветах Figma, не
++  формальной галочкой — если запас не пройдёт, поднять alpha scrim.
++- [non-blocking] Условный рендер `"Клиент — с {дата}"` устраняет обрубленный текст, но создаёт
++  reflow header (1 строка → 2 строки) в момент прихода ответа `getClientDetail()`. Рассмотреть
++  резервирование фиксированной высоты-слота под вторую строку (или fade-in на её место) в T-9, чтобы
++  избежать визуального дёргания layout.
+diff --git a/docs/plans/client-trainings/progress.md b/docs/plans/client-trainings/progress.md
+new file mode 100644
+index 0000000..3c4037b
+--- /dev/null
++++ b/docs/plans/client-trainings/progress.md
+@@ -0,0 +1,132 @@
++# Progress: Экран "Тренировки клиента"
++
++> Plan: ./plan.md · Tasks: ./tasks.md
++
++## Status
++- [x] T-1 — Зависимость kotlinx-datetime + Domain-модели
++- [x] T-2 — Data DTO + мапперы
++- [x] T-3 — ClientTrainingsApi
++- [x] T-4 — Repository (interface + impl)
++- [x] T-5 — ClientTrainingsInteractor
++- [x] T-6 — DI wiring
++- [x] T-7 — Presentation-контракты (Action/ViewState/Formatters)
++- [x] T-8 — ClientTrainingsViewModel
++- [x] T-9 — UI: ClientTrainingsScreenContent
++- [x] T-10 — ClientTrainingsScreen + Route + Factory
++- [x] T-11 — Навигационная проводка (клик по клиенту → экран)
++- [x] T-12 — Unit-тесты (мапперы + форматтеры)
++- [~] T-13 — Manual L5-верификация — частично (навигация/регистрация проверены компиляцией и
++  локальным запуском; тап-through с реальным клиентом недостижим — бэкенд недоступен из текущего
++  окружения, см. Learnings)
++
++## Learnings
++- T-1: `kotlinx.datetime.LocalDate(year, monthNumber, dayOfMonth)` constructor и
++  `LocalDate.parse(String)` подтверждены через sources jar (`kotlinx-datetime-jvm-0.6.1-sources.jar`)
++  — сигнатуры совпали с ожиданием плана, без сюрпризов.
++- T-1..T-8: реализовано строго по plan.md (domain → data → repository → interactor → DI →
++  presentation-контракты → ViewModel), без отклонений от заявленных сигнатур/паттернов.
++- T-6: DI-биндинг `ClientTrainingsViewModel` сделан explicit `viewModel { parameters -> ... }`
++  (НЕ `viewModelOf`), проверено визуально по `LoginModule.kt:16-18` — совпадает 1:1 с прецедентом.
++- **Отклонение от плана (обнаружено эмпирически, не описано в plan.md):** `ClientTrainingsRoute`
++  обязан быть `public` (нужен `composeApp`), но его поле `initialAvatarGradient: AvatarGradient`
++  ссылалось на `internal enum class AvatarGradient` (`ClientsViewState.kt`) — компилятор Kotlin
++  падает с ошибкой `'public' function exposes its 'internal' parameter type 'AvatarGradient'`
++  (не warning, реальный compile error). План утверждал "enum — сериализуется kotlinx.serialization
++  без доп. аннотаций", не заметив этот visibility-конфликт. Исправлено расширением видимости
++  `AvatarGradient` до `public` (единственное минимальное исправление — сужать видимость
++  `ClientTrainingsRoute` нельзя, она нужна `composeApp`). Безопасно: enum уже был доступен внутри
++  модуля отовсюду, расширение видимости не ломает существующих потребителей.
++- T-10/T-11: `ClientTrainingsScreen.kt` создан с минимальным stub-телом `create()` (TODO-комментарий)
++  — только чтобы `ClientTrainingsRoute`/`ClientTrainingsScreenFactory` существовали как типы для
++  компиляции `ClientsViewModel.onClientClicked`. Реальный UI (header/карточка/week-selector/список)
++  — вне scope этого прохода, задача для compose-developer (T-9 + доработка T-10/T-11 UI частей).
++- T-11: `ClientsComposeScreenFactory.kt` (регистрация `ClientTrainingsRoute` в NavGraphBuilder таба
++  Clients) и `ClientsScreenContent.kt` (`onClientClick`/`clickable`/`semantics` на `ClientRow`) —
++  сознательно НЕ тронуты в этом проходе (явно out of scope по заданию); `ClientsScreen.kt` пока не
++  прокидывает `onClientClick` в `ClientsScreenContent`, т.к. параметра там ещё нет — добавит
++  следующий агент вместе с T-9.
++- T-12: первые тесты в репозитории — добавлен `commonTest` source set +
++  `implementation(libs.kotlin.test)` в `feature-clients/build.gradle.kts` (репо ранее не имело ни
++  одного `commonTest` ни в одном модуле). 11 тестов, все зелёные на `testDebugUnitTest`,
++  `testReleaseUnitTest` и `iosSimulatorArm64Test`.
++- Проверено сборкой: `:feature-clients:compileCommonMainKotlinMetadata`,
++  `:feature-clients:compileKotlinIosSimulatorArm64` (доказывает отсутствие JVM-only API в
++  `commonMain`), `:feature-clients:compileDebugKotlinAndroid` + `:composeApp:compileDebugKotlinAndroid`
++  (T-6 check), `:feature-clients:allTests` (T-12 check) — всё зелёное.
++- T-13 недостижим в этом проходе — требует T-9 UI (нечего рендерить/тапать на эмуляторе).
++
++## T-9/T-10/T-11 UI-проход (compose-агент)
++
++- T-9: `ClientTrainingsScreenContent.kt` реализован строго по plan.md § UI — кастомный header
++  (48dp back-box + `contentDescription = "Назад"`), always-visible `ClientHeaderRow` с
++  фиксированным 18dp-слотом под `"Клиент — с {дата}"` (рендерится только при `isNotBlank()`,
++  слот зарезервирован всегда — устраняет reflow), `isDetailError` заменяет только
++  card+stats-секцию (`DetailErrorBlock` + `Retry`), `RemainingWorkoutsCard` с обязательным
++  scrim-слоем (`Brush.verticalGradient` alpha 0.35→0.15) между градиентом и текстом, 7-дневный
++  `WeekDaySelector` (визуально идентичен `feature-calendar` `DayCell`, локальная копия — как
++  предписано, `feature-calendar` не тронут), секция тренировок с тремя явно взаимоисключающими
++  состояниями (loading/error/list-or-empty).
++- **Решение, не зафиксированное в плане дословно (не противоречие, восполнение пробела):**
++  avatar в `ClientHeaderRow` сделан 56dp/16dp corner (крупнее, чем 40dp/12dp в списке клиентов) —
++  Figma-скрин недоступен агенту в этой сессии текстово, размер выбран по общему принципу
++  "детейл-аватар крупнее list-аватара"; тот же brush-подход (`AvatarGradient` → `Brush.linearGradient`),
++  просто локальная копия под другой размер. Требует визуальной сверки с Figma в отдельном
++  проходе (см. T-13 п.7 и Out of Scope — финальная визуальная проверка всё равно отложена).
++- **isDetailLoading skeleton:** реализовано как "пустое состояние" (одна из двух опций плана) —
++  card/stats рендерятся с текущими (при загрузке ещё дефолтными: `remainingWorkouts=0`,
++  `weightText=""` и т.п.) значениями стейта без отдельного skeleton-компонента; проект нигде не
++  использует shimmer/skeleton паттерн, заводить его для одной секции сочтено избыточным.
++- T-10: `ClientTrainingsScreen.kt` дописан — `koinViewModel { ParametersHolder(...) }` с 4
++  параметрами в порядке `clientId/initialName/initialInitials/initialAvatarGradient`,
++  `collectAsStateWithLifecycle()`, `LaunchedEffect` обрабатывает только `ShowSnackBar`
++  (`Navigation`/`PopBackStack` не эмитятся этим ViewModel — `onBackClick = navigator::popBackStack`
++  напрямую, как и предписывал plan.md snippet).
++- T-11: `ClientsScreenContent.kt` — добавлен `onClientClick: (ClientItem) -> Unit`, прокинут
++  `ClientsScreenContent → ClientsCard → ClientRow`, `Modifier.clickable(role = Role.Button)` +
++  `Modifier.semantics { contentDescription = "Клиент ${client.name}" }` на `Row` в `ClientRow`.
++  `ClientsScreen.kt` — `onClientClick = viewModel::onClientClicked` (метод и `Navigation`-ветка уже
++  существовали от прошлого прохода, только подключены). `ClientsComposeScreenFactory.kt` —
++  добавлен `create<ClientTrainingsRoute>(navigator, ClientTrainingsScreenFactory())` в том же
++  `create()`/`NavGraphBuilder`, что и `ClientsRoute`; `MainScreen.kt`/`AppComposeScreenFactory.kt`
++  не тронуты.
++- Новые токены `AppColors.GradientRedOrangeStart`/`GradientRedOrangeEnd` добавлены как
++  предписано; `ClientsScreenContent.kt`'s локальные `Color(0xFFFF5C7A/...)` литералы в
++  `ClientAvatar` не тронуты (минимальный diff, как и решено в плане).
++- **Проверено сборкой:** `:composeApp:compileDebugKotlinAndroid` (BUILD SUCCESSFUL) и
++  `:feature-clients:compileKotlinIosSimulatorArm64` (BUILD SUCCESSFUL, доказывает отсутствие
++  JVM-only/Android-only API в новом коде commonMain), `:feature-clients:allTests` (все 11
++  тестов T-12 по-прежнему зелёные — регрессии от UI-правок нет). `grep "BaseScreen("` в новом
++  файле подтверждает единственный вызов без `isLoading = ...` — T-9 check выполнен.
++- **L5 smoke-тест на эмуляторе (`Pixel_4_XL_API_32`, реальный, не только компиляция):** собран и
++  установлен `composeApp-debug.apk`, запущен `MainActivity` — приложение стартует без крашей
++  (logcat чист от `FATAL EXCEPTION`/`AndroidRuntime`), таб-навигация `Расписание → Клиенты`
++  работает. **Дальше тап-through заблокирован окружением, а не кодом:** экран "Мои клиенты"
++  показывает существующий (не мой) error-стейт "Произошла ошибка" — бэкенд `192.168.1.40:8080`
++  недоступен из текущей сети (`ConnectTimeoutException` в logcat на `/relationships/clients` и
++  `/calendar/appointments`; подтверждено эмпирически также `ping`/`curl` с хост-машины — 100%
++  packet loss, "no route to host"). Это шире, чем отложенный в плане риск "эндпоинты
++  client-detail/trainings ещё не готовы" — сейчас недоступен весь бэкенд целиком, включая уже
++  работавший `relationships/clients`. Без данных клиента нет строки `ClientRow`, по которой можно
++  тапнуть, поэтому реальная проверка навигации/DI (`NoDefinitionFoundException` на T-6,
++  T-13 п.2-7) в этой сессии не выполнена — остаётся для отдельного прохода, когда бэкенд будет
++  доступен (см. Out of Scope в plan.md — полная L5-верификация и так была признана заблокированной
++  готовностью бэкенда).
++- **Дополнительная проверка (найдено при advisor-ревью, закрыто эмпирически):** T-6 DI-биндинг
++  резолвит `ClientTrainingsViewModel` через 4 последовательных `parameters.get()`, три из четырёх
++  конструкторских параметров — одного типа (`String`: `clientId`/`initialName`/`initialInitials`),
++  что в общем случае рискованно для Koin (`getOrNull` может резолвить "первый элемент нужного
++  типа" вместо позиционного, если типы совпадают). Прецедент `LoginModule.kt` этот случай не
++  покрывает — там единственный параметр уникального типа `Route`. `ksrc` недоступен в этом
++  окружении — прочитан pinned `koin-core-4.0.1-sources.jar` из Gradle-кэша напрямую
++  (`org.koin.core.parameter.ParametersHolder.kt`): при дефолтном `useIndexedValues = null`
++  (конструктор, используемый `ParametersHolder(mutableListOf(...))`) `getOrNull` сначала пробует
++  `getIndexedValue` — проверяет `_values[index]` на совпадение типа **на текущей позиции** и
++  инкрементирует `index` только при совпадении — и лишь при несовпадении падает на
++  `getFirstValue` (`firstOrNull { isInstance }`, потенциально неверный элемент при дублирующихся
++  типах). Kotlin гарантирует left-to-right порядок вычисления аргументов конструктора, поэтому 4
++  вызова `parameters.get()` выполняются строго в порядке `clientId → initialName →
++  initialInitials → initialAvatarGradient`, и на каждом шаге тип значения на текущем `index`
++  совпадает с запрашиваемым типом — резолв идёт по быстрому индексированному пути, `getFirstValue`
++  ни разу не срабатывает. Вывод: биндинг корректен, баг не подтверждён — но это неочевидное
++  свойство самого API (не выводимое из прецедента `LoginModule`), поэтому зафиксировано явно, а не
++  оставлено как "похоже на прецедент, значит ок".
+diff --git a/docs/plans/client-trainings/tasks.md b/docs/plans/client-trainings/tasks.md
+new file mode 100644
+index 0000000..d44cfb6
+--- /dev/null
++++ b/docs/plans/client-trainings/tasks.md
+@@ -0,0 +1,81 @@
++# Tasks: Экран "Тренировки клиента"
++
++> Plan: ./plan.md
++
++## T-1 — Зависимость `kotlinx-datetime` + Domain-модели
++- after: none
++- files: `feature-clients/build.gradle.kts` (add `implementation(libs.kotlinx.datetime)` to `commonMain.dependencies` — module does NOT have this dependency today, only `feature-calendar` does; version `0.6.1` already pinned in `libs.versions.toml`), `feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/domain/models/ClientDetail.kt`, `.../domain/models/ClientTraining.kt`
++- acceptance: THE SYSTEM SHALL make `kotlinx.datetime.LocalDate` resolvable in `feature-clients` commonMain, and expose `ClientDetail` (relationshipsId, name, remainingWorkouts, workoutsStatus, weightKg, heightCm, age, clientSince: LocalDate) and `ClientTraining` (id, startTime, endTime, durationMinutes, title, status: ClientTrainingStatus) with `ClientTrainingStatus.create(value)` falling back to `SOON` on unknown input
++- check: module compiles (`./gradlew :feature-clients:compileCommonMainKotlinMetadata`) — this is the first real proof the dependency was added correctly, since `LocalDate` in `ClientDetail` won't resolve otherwise; `ClientTrainingStatus.create("bogus") == ClientTrainingStatus.SOON` asserted in T-12 mapper test
++
++## T-2 — Data DTO + мапперы
++- after: T-1
++- files: `.../data/models/response/ClientDetailResponse.kt`, `.../data/models/response/ClientTrainingResponse.kt`, `.../data/models/response/ClientTrainingsResponse.kt`, `.../data/mapper/ClientDetailMapper.kt`, `.../data/mapper/ClientTrainingMapper.kt`
++- acceptance: GIVEN a `ClientDetailResponse` with snake_case fields WHEN mapped THEN the resulting `ClientDetail` has `clientSince` parsed as `LocalDate.parse(dto.clientSince)` and all other fields copied 1:1; GIVEN a `ClientTrainingResponse` WHEN mapped THEN `status` resolves via `ClientTrainingStatus.create`
++- check: `ClientDetailMapperTest`/`ClientTrainingMapperTest` (T-12) pass
++
++## T-3 — `ClientTrainingsApi`
++- after: T-2
++- files: `.../data/api/ClientTrainingsApi.kt`
++- acceptance: THE SYSTEM SHALL call `GET relationships/clients/{clientId}` for `getClientDetail` and `GET relationships/clients/{clientId}/trainings` with query param `date` for `getClientTrainings`, both returning the DTOs from T-2 via `HttpClient.get(...).body()`
++- check: module compiles; class shape matches `ClientsApi.kt`/`CalendarApi.kt` style (plain Koin-constructed class, no annotations)
++
++## T-4 — Repository (interface + impl)
++- after: T-3
++- files: `.../domain/repository/ClientTrainingsRepository.kt`, `.../data/repository/ClientTrainingsRepositoryImpl.kt`
++- acceptance: THE SYSTEM SHALL define `ClientTrainingsRepository { suspend fun getClientDetail(clientId): ClientDetail; suspend fun getClientTrainings(clientId, date): List<ClientTraining> }`, implemented via `withContext(dispatcherProvider.io())` wrapping API call + mapper, matching `ClientsRepositoryImpl.kt:16-23`
++- check: module compiles; `ClientTrainingsRepositoryImpl` implements the interface with no leaking DTO types (domain models only returned)
++
++## T-5 — `ClientTrainingsInteractor`
++- after: T-4
++- files: `.../domain/interactor/ClientTrainingsInteractor.kt`
++- acceptance: THE SYSTEM SHALL wrap both repository calls in `safeRunCatching`, matching `ClientsInteractor.kt:9-11`
++- check: module compiles
++
++## T-6 — DI wiring
++- after: T-5
++- files: `feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/di/ClientsModule.kt`
++- acceptance: THE SYSTEM SHALL register `ClientTrainingsApi` (singleOf), `ClientDetailMapper`/`ClientTrainingMapper` (factoryOf), `ClientTrainingsInteractor` (factoryOf), `ClientTrainingsRepositoryImpl` (factoryOf, bound to `ClientTrainingsRepository`), and `ClientTrainingsViewModel` registered as an **explicit** `viewModel { parameters -> ClientTrainingsViewModel(parameters.get(), parameters.get(), parameters.get(), parameters.get(), get(), get()) }` — **NOT** `viewModelOf(::ClientTrainingsViewModel)` (review finding, cycle 2: `viewModelOf` resolves constructor params via plain `Scope.get<T>()` and silently ignores any `ParametersHolder` passed at the call site, which would throw `NoDefinitionFoundException` at runtime on first navigation, not at compile time — verified against `koin-core-viewmodel` sources and against this project's own real precedent `LoginModule.kt:16-18`, which also uses the explicit `viewModel { parameters -> ... }` form, not `viewModelOf`) — inside the existing `clientsModule`, no new Koin module file, no change to `Koin.kt`
++- check: `./gradlew :composeApp:compileDebugKotlinAndroid` succeeds; **and**, critically, T-13 step 2 (tap a client row) does NOT throw `NoDefinitionFoundException` at runtime — compilation alone does not catch a wrong `viewModelOf`/`viewModel{parameters->}` choice, this must be exercised live
++
++## T-7 — Presentation-контракты (Action/ViewState/Formatters)
++- after: T-1
++- files: `.../presentation/ClientTrainingsAction.kt`, `.../presentation/ClientTrainingsViewState.kt`, `.../presentation/ClientTrainingsFormatters.kt`
++- acceptance: THE SYSTEM SHALL define `ClientTrainingsAction` sealed class with `DaySelected(dayNumber: Int)`, `Retry`, `RetryTrainings`; `ClientTrainingsViewState` with the fields listed in plan.md § Presentation (including non-nullable `clientName`/`initials`/`avatarGradient` with no defaults — always provided at construction from route data; `isDetailLoading` AND `isTrainingsLoading` both default to `true` — symmetric, since both loads start in `init{}` the same way and an asymmetric default risks a flash of "Тренировок нет" before the coroutine sets `isTrainingsLoading = true`), plus `TrainingDay(name, number, isToday, date: LocalDate)`, `ClientTrainingItem(id, timeRange, subtitle, status: TrainingStatus)`, `TrainingStatus { Active, Soon }`; reuses `AvatarGradient` from `ClientsViewState.kt` (same package, no new import); `ClientTrainingsFormatters.kt` exposes `formatWeight(kg: Double): String`, `formatClientSince(date: LocalDate): String`, `buildSectionTitle(count: Int, isToday: Boolean, dayName: String): String`, `computeInitials(name: String): String` as top-level pure functions (no ViewModel/coroutines dependency)
++- check: module compiles; `ClientTrainingsViewState` implements `ViewState` marker (matches `ClientsViewState.kt:7`/`CalendarViewState.kt:7`); formatters are unit-testable in isolation (verified by T-12 actually importing and calling them without instantiating a ViewModel)
++
++## T-8 — `ClientTrainingsViewModel`
++- after: T-6, T-7
++- files: `.../presentation/ClientTrainingsViewModel.kt`
++- acceptance: GIVEN the ViewModel is constructed with `clientId`, `initialName`, `initialInitials`, `initialAvatarGradient` WHEN `init` runs THEN the state starts with `clientName`/`initials`/`avatarGradient` already set from those constructor params (not blank/default) and launches two independent coroutines — one loading client detail (updates `isDetailLoading`/`isDetailError`/detail fields, overwriting `clientName`/`initials` with real data only on success) and one loading today's trainings (updates `isTrainingsLoading`/`trainings`/`sectionTitle`) — a failure in one does not affect the other's state fields; WHEN `obtainAction(DaySelected(n))` is dispatched THEN it (a) cancels any in-flight trainings-loading `Job` before launching the new one (race-guard — a stale response for a previously-selected day must never overwrite the state for the currently-selected day) and (b) resolves the `LocalDate` for day `n` in the current week and re-fetches trainings for that date (a real network call per day, not client-side filtering); weight/date formatting delegate to `ClientTrainingsFormatters` (T-7), no JVM-only `String.format` anywhere in this file
++- check: module compiles for both `androidTarget` and iOS targets (`./gradlew :feature-clients:compileKotlinIosSimulatorArm64` or equivalent configured target — proves no JVM-only API leaked into commonMain); a quick manual trace confirms `trainingsJob` is a `var` reassigned and `.cancel()`'d in `loadTrainings`, not a fire-and-forget `launch`
++
++## T-9 — UI: `ClientTrainingsScreenContent`
++- after: T-7
++- files: `.../presentation/content/ClientTrainingsScreenContent.kt`, `uikit/src/commonMain/kotlin/ru/alexbur/fintess_manager/uikit/AppColors.kt`
++- acceptance: THE SYSTEM SHALL render, top to bottom: (1) custom header — 48dp back-button box (not 40dp — minimum touch target) with `Modifier.semantics { contentDescription = "Назад" }` + "Тренировки клиента" title, no Material `TopAppBar`; (2) client avatar/name row using `state.avatarGradient`/`state.initials`/`state.clientName` (always populated, never blank, from route) — this row stays visible even when `isDetailError == true`; the `"Клиент — с {clientSinceText}"` sub-line renders ONLY when `state.clientSinceText.isNotBlank()` — never a truncated `"Клиент — с "` while loading or on error; reserve a fixed-height slot for this sub-line (or fade it in) so its appearance on successful load doesn't visibly reflow the avatar/name row (minor polish note from review, non-blocking but cheap to do while writing this composable); (3) WHEN `isDetailError == true` THEN the gradient card + stat row are replaced by a local "Не удалось загрузить профиль" + "Повторить" (`Retry`) block — the rest of the screen (header row, week selector, trainings section) remains fully visible and interactive; (4) otherwise, gradient "ОСТАЛОСЬ ТРЕНИРОВОК" card using new `AppColors.GradientRedOrangeStart/End` tokens, with a dark scrim layer (`Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.15f)))`) between the gradient background and the text content (mandatory — computed WCAG contrast on the raw gradient tokens fails AA even with fully-opaque white text, see plan.md Decisions Made/Risks), fully-opaque `Color.White` text for both the label and the count, plus three-stat row (Вес/Рост/Возраст); (5) 7-day week selector, each cell with `Modifier.clickable(role = Role.Button)` + `Modifier.semantics { contentDescription = "..." }`, no prev/next arrows (selected day = `Purple`→`PurpleEnd` gradient, matching `feature-calendar`'s `DayCell` visual spec); (6) trainings section with three MUTUALLY EXCLUSIVE states driven by `isTrainingsLoading`/`isTrainingsError`: (a) loading → small centered `CircularProgressIndicator` under `SectionHeader`, list hidden; (b) error → inline "Не удалось загрузить тренировки" + "Повторить" (`RetryTrainings`), not blocking the rest of the screen; (c) else → training cards (time range line + "{title} - {duration} минут" line + status pill green/purple) or "Тренировок нет" when the list is empty
++- check: Compose Preview (if project preview infra exists) or visual side-by-side against the Figma screenshot during T-13 manual pass; module compiles; grep confirms no `BaseScreen(isLoading = ...)` call in this file (loading is section-local, not full-screen)
++
++## T-10 — `ClientTrainingsScreen` + Route + Factory
++- after: T-8, T-9
++- files: `.../presentation/ClientTrainingsScreen.kt`
++- acceptance: THE SYSTEM SHALL expose `internal fun ClientTrainingsScreen(navigator, route: ClientTrainingsRoute, viewModel = koinViewModel { ParametersHolder(mutableListOf(route.clientId, route.initialName, route.initialInitials, route.initialAvatarGradient)) })`, public `data class ClientTrainingsRoute(val clientId: String, val initialName: String, val initialInitials: String, val initialAvatarGradient: AvatarGradient) : Route`, public `class ClientTrainingsScreenFactory : ScreenFactory<ClientTrainingsRoute>` delegating to the screen with the full `route`
++- check: module compiles; `ClientTrainingsScreenFactory` referenced successfully from `composeApp` (T-11) without visibility errors; `AvatarGradient` serializes correctly as a `Route` field (compiles with `@Serializable` — plain enums need no extra annotation under kotlinx.serialization)
++
++## T-11 — Навигационная проводка (клик по клиенту → экран)
++- after: T-10
++- files: `.../presentation/content/ClientsScreenContent.kt`, `.../presentation/ClientsViewModel.kt`, `.../presentation/ClientsScreen.kt`, `composeApp/src/commonMain/kotlin/ru/alexbur/fintess_manager/presentation/factory/ClientsComposeScreenFactory.kt`
++- acceptance: GIVEN the client list is rendered WHEN the user taps a `ClientRow` THEN `ClientsViewModel.onClientClicked(client: ClientItem)` fires (full `ClientItem`, not just the id — `name`/`initials`/`avatarGradient` are needed for the route), emitting `Navigation(ClientTrainingsRoute(client.id, client.name, client.initials, client.avatarGradient))`; the `ClientRow` also gets `Modifier.semantics { contentDescription = "Клиент ${client.name}" }`; GIVEN `ClientsScreen`'s event collector WHEN it receives `is Navigation` THEN it calls `navigator.navigateTo(event.route)` (branch currently missing, only `ShowSnackBar` handled today); GIVEN `ClientsComposeScreenFactory.create(navigator)` WHEN invoked THEN it registers both `ClientsRoute` and `ClientTrainingsRoute` in the same `NavGraphBuilder` (the Clients tab's own `NavHost`, not the app-level graph) — `MainScreen.kt`/`AppComposeScreenFactory.kt` remain unchanged
++- check: manual L5 pass in T-13 — tap a client row, screen navigates with the correct name/avatar already visible on the first frame, back button returns to the list
++
++## T-12 — Unit-тесты (мапперы + форматтеры)
++- after: T-2, T-7
++- files: `feature-clients/src/commonTest/kotlin/ru/alexbur/fintess_manager/feature/clients/data/mapper/ClientDetailMapperTest.kt`, `.../data/mapper/ClientTrainingMapperTest.kt`, `.../presentation/ClientTrainingsFormattersTest.kt`, `feature-clients/build.gradle.kts` (add `commonTest` source set + `kotlin.test` dependency if not already present — first test in this repo, verify via `find feature-clients -path '*/build/*' -prune -o -type d -name commonTest -print` before assuming it's missing)
++- acceptance: GIVEN a sample `ClientDetailResponse` WHEN mapped THEN `clientSince` parses to the expected `LocalDate` and all fields copy correctly; GIVEN a `ClientTrainingResponse` with `status = "bogus"` WHEN mapped THEN the domain `status` is `ClientTrainingStatus.SOON` (fallback, not a crash); GIVEN `formatWeight(68.44)` THEN it returns `"68.4"` (not `"68.44"` or a locale-dependent comma); GIVEN `formatClientSince(LocalDate(2026, 3, 1))` THEN it returns `"1 марта 2026"`; GIVEN `buildSectionTitle(count = 1, ...)`/`(count = 2, ...)`/`(count = 5, ...)` THEN pluralization matches "тренировка"/"тренировки"/"тренировок" — this is the logic the previous plan cycle incorrectly claimed was already covered by the mapper tests
++- check: `./gradlew :feature-clients:allTests` (or the project's actual KMP test task name — confirm via `./gradlew :feature-clients:tasks --group verification`) passes
++
++## T-13 — Manual L5-верификация
++- after: T-11
++- files: none (verification only)
++- acceptance: THE SYSTEM SHALL, on an emulator/simulator running the debug build: (1) show the clients list, (2) tapping a client row navigates to the new screen **without throwing/crashing** (specifically: no Koin `NoDefinitionFoundException` — this is the concrete symptom of a wrong `viewModelOf`/`viewModel{parameters->}` DI choice from T-6, must be exercised live, not just compiled) with the client's real name/initials/avatar color already visible on the first frame (no blank header, no truncated "Клиент — с " text), (3) the header row stays visible even if the client-detail request fails (404/connection-refused acceptable per plan.md Risks — a crash or a stuck spinner is NOT), showing a local "Не удалось загрузить профиль"+"Повторить" block scoped to just the card/stats section, (4) tapping a day in the week strip shows a small loading spinner in the trainings section only (header/stats/week-selector remain interactive) then either the day's trainings, "Тренировок нет", or a local trainings-error+retry, (5) rapidly tapping several different days in a row does not cause a later-arriving stale response to display the wrong day's trainings, (6) the back button returns to the client list, (7) visually check text contrast on the "ОСТАЛОСЬ ТРЕНИРОВОК" card with the scrim layer applied against the actual rendered Figma colors — the scrim is already in place per T-9, this step only confirms the alpha values (0.35/0.15) are strong enough on the real colors, adjusting them if still borderline
++- check: recorded manual walkthrough (screenshots or `manual-tester` session notes) confirming steps 1-7; full data-rendering verification against real backend responses is explicitly deferred (see plan.md Out of Scope) until the backend endpoints ship
+diff --git a/feature-clients/build.gradle.kts b/feature-clients/build.gradle.kts
+index 5702755..13a2fea 100644
+--- a/feature-clients/build.gradle.kts
++++ b/feature-clients/build.gradle.kts
+@@ -39,6 +39,7 @@ kotlin {
+             implementation(libs.koin.core)
+             implementation(libs.koin.compose.viewmodel)
+             implementation(libs.kotlinx.coroutines.core)
++            implementation(libs.kotlinx.datetime)
+             implementation(libs.kotlinx.serialization.core)
+             implementation(libs.ktor.client.core)
+             implementation(libs.lifecycle.viewmodel.compose)
+@@ -48,6 +49,10 @@ kotlin {
+             implementation(project(":navigation"))
+             implementation(project(":common-presentation"))
+         }
++
++        commonTest.dependencies {
++            implementation(libs.kotlin.test)
++        }
+     }
+ }
+ 
+diff --git a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/data/api/ClientTrainingsApi.kt b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/data/api/ClientTrainingsApi.kt
+new file mode 100644
+index 0000000..752a8c9
+--- /dev/null
++++ b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/data/api/ClientTrainingsApi.kt
+@@ -0,0 +1,20 @@
++package ru.alexbur.fintess_manager.feature.clients.data.api
++
++import io.ktor.client.HttpClient
++import io.ktor.client.call.body
++import io.ktor.client.request.get
++import io.ktor.client.request.parameter
++import ru.alexbur.fintess_manager.feature.clients.data.models.response.ClientDetailResponse
++import ru.alexbur.fintess_manager.feature.clients.data.models.response.ClientTrainingsResponse
++
++internal class ClientTrainingsApi(
++    private val client: HttpClient,
++) {
++    suspend fun getClientDetail(clientId: String): ClientDetailResponse =
++        client.get("relationships/clients/$clientId").body()
++
++    suspend fun getClientTrainings(clientId: String, date: String): ClientTrainingsResponse =
++        client.get("relationships/clients/$clientId/trainings") {
++            parameter("date", date)
++        }.body()
++}
+diff --git a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/data/mapper/ClientDetailMapper.kt b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/data/mapper/ClientDetailMapper.kt
+new file mode 100644
+index 0000000..f718da7
+--- /dev/null
++++ b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/data/mapper/ClientDetailMapper.kt
+@@ -0,0 +1,18 @@
++package ru.alexbur.fintess_manager.feature.clients.data.mapper
++
++import kotlinx.datetime.LocalDate
++import ru.alexbur.fintess_manager.feature.clients.data.models.response.ClientDetailResponse
++import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientDetail
++
++internal class ClientDetailMapper {
++    fun map(dto: ClientDetailResponse) = ClientDetail(
++        relationshipsId = dto.relationshipsId,
++        name = "${dto.firstName} ${dto.lastName}",
++        remainingWorkouts = dto.remainingWorkouts,
++        workoutsStatus = dto.workoutsStatus,
++        weightKg = dto.weightKg,
++        heightCm = dto.heightCm,
++        age = dto.age,
++        clientSince = LocalDate.parse(dto.clientSince),
++    )
++}
+diff --git a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/data/mapper/ClientTrainingMapper.kt b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/data/mapper/ClientTrainingMapper.kt
+new file mode 100644
+index 0000000..db75ec8
+--- /dev/null
++++ b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/data/mapper/ClientTrainingMapper.kt
+@@ -0,0 +1,16 @@
++package ru.alexbur.fintess_manager.feature.clients.data.mapper
++
++import ru.alexbur.fintess_manager.feature.clients.data.models.response.ClientTrainingResponse
++import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientTraining
++import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientTrainingStatus
++
++internal class ClientTrainingMapper {
++    fun map(dto: ClientTrainingResponse) = ClientTraining(
++        id = dto.id,
++        startTime = dto.startTime,
++        endTime = dto.endTime,
++        durationMinutes = dto.durationMinutes,
++        title = dto.title,
++        status = ClientTrainingStatus.create(dto.status),
++    )
++}
+diff --git a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/data/models/response/ClientDetailResponse.kt b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/data/models/response/ClientDetailResponse.kt
+new file mode 100644
+index 0000000..8874999
+--- /dev/null
++++ b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/data/models/response/ClientDetailResponse.kt
+@@ -0,0 +1,25 @@
++package ru.alexbur.fintess_manager.feature.clients.data.models.response
++
++import kotlinx.serialization.SerialName
++import kotlinx.serialization.Serializable
++
++@Serializable
++internal data class ClientDetailResponse(
++    @SerialName("relationships_id")
++    val relationshipsId: String,
++    @SerialName("first_name")
++    val firstName: String,
++    @SerialName("last_name")
++    val lastName: String,
++    @SerialName("remaining_workouts")
++    val remainingWorkouts: Int,
++    @SerialName("workouts_status")
++    val workoutsStatus: String? = null,
++    @SerialName("weight_kg")
++    val weightKg: Double,
++    @SerialName("height_cm")
++    val heightCm: Int,
++    val age: Int,
++    @SerialName("client_since")
++    val clientSince: String,
++)
+diff --git a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/data/models/response/ClientTrainingResponse.kt b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/data/models/response/ClientTrainingResponse.kt
+new file mode 100644
+index 0000000..dc6f400
+--- /dev/null
++++ b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/data/models/response/ClientTrainingResponse.kt
+@@ -0,0 +1,17 @@
++package ru.alexbur.fintess_manager.feature.clients.data.models.response
++
++import kotlinx.serialization.SerialName
++import kotlinx.serialization.Serializable
++
++@Serializable
++internal data class ClientTrainingResponse(
++    val id: Long,
++    @SerialName("start_time")
++    val startTime: String,
++    @SerialName("end_time")
++    val endTime: String,
++    @SerialName("duration_minutes")
++    val durationMinutes: Int,
++    val title: String,
++    val status: String,
++)
+diff --git a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/data/models/response/ClientTrainingsResponse.kt b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/data/models/response/ClientTrainingsResponse.kt
+new file mode 100644
+index 0000000..e8bb8e0
+--- /dev/null
++++ b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/data/models/response/ClientTrainingsResponse.kt
+@@ -0,0 +1,8 @@
++package ru.alexbur.fintess_manager.feature.clients.data.models.response
++
++import kotlinx.serialization.Serializable
++
++@Serializable
++internal data class ClientTrainingsResponse(
++    val trainings: List<ClientTrainingResponse>,
++)
+diff --git a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/data/repository/ClientTrainingsRepositoryImpl.kt b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/data/repository/ClientTrainingsRepositoryImpl.kt
+new file mode 100644
+index 0000000..560c240
+--- /dev/null
++++ b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/data/repository/ClientTrainingsRepositoryImpl.kt
+@@ -0,0 +1,28 @@
++package ru.alexbur.fintess_manager.feature.clients.data.repository
++
++import kotlinx.coroutines.withContext
++import ru.alexbur.fintess_manager.core.DispatcherProvider
++import ru.alexbur.fintess_manager.feature.clients.data.api.ClientTrainingsApi
++import ru.alexbur.fintess_manager.feature.clients.data.mapper.ClientDetailMapper
++import ru.alexbur.fintess_manager.feature.clients.data.mapper.ClientTrainingMapper
++import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientDetail
++import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientTraining
++import ru.alexbur.fintess_manager.feature.clients.domain.repository.ClientTrainingsRepository
++
++internal class ClientTrainingsRepositoryImpl(
++    private val api: ClientTrainingsApi,
++    private val detailMapper: ClientDetailMapper,
++    private val trainingMapper: ClientTrainingMapper,
++    private val dispatcherProvider: DispatcherProvider,
++) : ClientTrainingsRepository {
++
++    override suspend fun getClientDetail(clientId: String): ClientDetail =
++        withContext(dispatcherProvider.io()) {
++            detailMapper.map(api.getClientDetail(clientId))
++        }
++
++    override suspend fun getClientTrainings(clientId: String, date: String): List<ClientTraining> =
++        withContext(dispatcherProvider.io()) {
++            api.getClientTrainings(clientId, date).trainings.map { trainingMapper.map(it) }
++        }
++}
+diff --git a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/di/ClientsModule.kt b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/di/ClientsModule.kt
+index c104a95..0b8e16e 100644
+--- a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/di/ClientsModule.kt
++++ b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/di/ClientsModule.kt
+@@ -3,13 +3,21 @@ package ru.alexbur.fintess_manager.feature.clients.di
+ import org.koin.core.module.dsl.bind
+ import org.koin.core.module.dsl.factoryOf
+ import org.koin.core.module.dsl.singleOf
++import org.koin.core.module.dsl.viewModel
+ import org.koin.core.module.dsl.viewModelOf
+ import org.koin.dsl.module
++import ru.alexbur.fintess_manager.feature.clients.data.api.ClientTrainingsApi
+ import ru.alexbur.fintess_manager.feature.clients.data.api.ClientsApi
++import ru.alexbur.fintess_manager.feature.clients.data.mapper.ClientDetailMapper
++import ru.alexbur.fintess_manager.feature.clients.data.mapper.ClientTrainingMapper
+ import ru.alexbur.fintess_manager.feature.clients.data.mapper.ClientsMapper
++import ru.alexbur.fintess_manager.feature.clients.data.repository.ClientTrainingsRepositoryImpl
+ import ru.alexbur.fintess_manager.feature.clients.data.repository.ClientsRepositoryImpl
++import ru.alexbur.fintess_manager.feature.clients.domain.interactor.ClientTrainingsInteractor
+ import ru.alexbur.fintess_manager.feature.clients.domain.interactor.ClientsInteractor
++import ru.alexbur.fintess_manager.feature.clients.domain.repository.ClientTrainingsRepository
+ import ru.alexbur.fintess_manager.feature.clients.domain.repository.ClientsRepository
++import ru.alexbur.fintess_manager.feature.clients.presentation.ClientTrainingsViewModel
+ import ru.alexbur.fintess_manager.feature.clients.presentation.ClientsViewModel
+ 
+ val clientsModule = module {
+@@ -18,4 +26,17 @@ val clientsModule = module {
+     factoryOf(::ClientsInteractor)
+     factoryOf(::ClientsRepositoryImpl) { bind<ClientsRepository>() }
+     viewModelOf(::ClientsViewModel)
++
++    singleOf(::ClientTrainingsApi)
++    factoryOf(::ClientDetailMapper)
++    factoryOf(::ClientTrainingMapper)
++    factoryOf(::ClientTrainingsInteractor)
++    factoryOf(::ClientTrainingsRepositoryImpl) { bind<ClientTrainingsRepository>() }
++    // Явная форма — НЕ viewModelOf(::ClientTrainingsViewModel): viewModelOf резолвит параметры
++    // конструктора обычным Scope.get<T>(), игнорируя ParametersHolder из koinViewModel { ... } на
++    // месте вызова, что привело бы к NoDefinitionFoundException в рантайме при первом клике на
++    // клиента (см. plan.md Decisions Made — прецедент LoginModule.kt:16-18).
++    viewModel { parameters ->
++        ClientTrainingsViewModel(parameters.get(), parameters.get(), parameters.get(), parameters.get(), get(), get())
++    }
+ }
+diff --git a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/domain/interactor/ClientTrainingsInteractor.kt b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/domain/interactor/ClientTrainingsInteractor.kt
+new file mode 100644
+index 0000000..131c6a2
+--- /dev/null
++++ b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/domain/interactor/ClientTrainingsInteractor.kt
+@@ -0,0 +1,16 @@
++package ru.alexbur.fintess_manager.feature.clients.domain.interactor
++
++import ru.alexbur.fintess_manager.core.utils.safeRunCatching
++import ru.alexbur.fintess_manager.feature.clients.domain.repository.ClientTrainingsRepository
++
++internal class ClientTrainingsInteractor(
++    private val repository: ClientTrainingsRepository,
++) {
++    suspend fun getClientDetail(clientId: String) = safeRunCatching {
++        repository.getClientDetail(clientId)
++    }
++
++    suspend fun getClientTrainings(clientId: String, date: String) = safeRunCatching {
++        repository.getClientTrainings(clientId, date)
++    }
++}
+diff --git a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/domain/models/ClientDetail.kt b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/domain/models/ClientDetail.kt
+new file mode 100644
+index 0000000..efb568d
+--- /dev/null
++++ b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/domain/models/ClientDetail.kt
+@@ -0,0 +1,14 @@
++package ru.alexbur.fintess_manager.feature.clients.domain.models
++
++import kotlinx.datetime.LocalDate
++
++internal data class ClientDetail(
++    val relationshipsId: String,
++    val name: String,
++    val remainingWorkouts: Int,
++    val workoutsStatus: String?,
++    val weightKg: Double,
++    val heightCm: Int,
++    val age: Int,
++    val clientSince: LocalDate,
++)
+diff --git a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/domain/models/ClientTraining.kt b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/domain/models/ClientTraining.kt
+new file mode 100644
+index 0000000..78fee64
+--- /dev/null
++++ b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/domain/models/ClientTraining.kt
+@@ -0,0 +1,19 @@
++package ru.alexbur.fintess_manager.feature.clients.domain.models
++
++internal data class ClientTraining(
++    val id: Long,
++    val startTime: String,
++    val endTime: String,
++    val durationMinutes: Int,
++    val title: String,
++    val status: ClientTrainingStatus,
++)
++
++internal enum class ClientTrainingStatus {
++    ACTIVE,
++    SOON;
++
++    companion object {
++        fun create(value: String) = entries.find { it.name.equals(value, ignoreCase = true) } ?: SOON
++    }
++}
+diff --git a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/domain/repository/ClientTrainingsRepository.kt b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/domain/repository/ClientTrainingsRepository.kt
+new file mode 100644
+index 0000000..a326cb1
+--- /dev/null
++++ b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/domain/repository/ClientTrainingsRepository.kt
+@@ -0,0 +1,9 @@
++package ru.alexbur.fintess_manager.feature.clients.domain.repository
++
++import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientDetail
++import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientTraining
++
++internal interface ClientTrainingsRepository {
++    suspend fun getClientDetail(clientId: String): ClientDetail
++    suspend fun getClientTrainings(clientId: String, date: String): List<ClientTraining>
++}
+diff --git a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientTrainingsAction.kt b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientTrainingsAction.kt
+new file mode 100644
+index 0000000..0da6236
+--- /dev/null
++++ b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientTrainingsAction.kt
+@@ -0,0 +1,7 @@
++package ru.alexbur.fintess_manager.feature.clients.presentation
++
++internal sealed class ClientTrainingsAction {
++    class DaySelected(val dayNumber: Int) : ClientTrainingsAction()
++    data object Retry : ClientTrainingsAction()
++    data object RetryTrainings : ClientTrainingsAction()
++}
+diff --git a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientTrainingsFormatters.kt b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientTrainingsFormatters.kt
+new file mode 100644
+index 0000000..6f5af42
+--- /dev/null
++++ b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientTrainingsFormatters.kt
+@@ -0,0 +1,35 @@
++package ru.alexbur.fintess_manager.feature.clients.presentation
++
++import kotlinx.datetime.LocalDate
++import kotlin.math.abs
++import kotlin.math.roundToInt
++
++// "января", "февраля", ... — индексируется LocalDate.monthNumber - 1 (1-based -> 0-based).
++private val monthGenitiveNames = listOf(
++    "января", "февраля", "марта", "апреля", "мая", "июня",
++    "июля", "августа", "сентября", "октября", "ноября", "декабря",
++)
++
++// String.format недоступен в commonMain KMP (нет JVM actual для iOS target) — ручное округление
++// до одного знака после запятой без locale-зависимой запятой/точки.
++internal fun formatWeight(kg: Double): String {
++    val tenths = (kg * 10).roundToInt()
++    return "${tenths / 10}.${abs(tenths % 10)}"
++}
++
++internal fun formatClientSince(date: LocalDate): String =
++    "${date.dayOfMonth} ${monthGenitiveNames[date.monthNumber - 1]} ${date.year}"
++
++internal fun buildSectionTitle(count: Int, isToday: Boolean, dayName: String): String {
++    val prefix = if (isToday) "Сегодня" else dayName
++    val word = when {
++        count % 100 in 11..14 -> "тренировок"
++        count % 10 == 1 -> "тренировка"
++        count % 10 in 2..4 -> "тренировки"
++        else -> "тренировок"
++    }
++    return "$prefix — $count $word"
++}
++
++internal fun computeInitials(name: String): String =
++    name.split(" ").take(2).mapNotNull { it.firstOrNull()?.uppercaseChar() }.joinToString("")
+diff --git a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientTrainingsScreen.kt b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientTrainingsScreen.kt
+new file mode 100644
+index 0000000..e2be621
+--- /dev/null
++++ b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientTrainingsScreen.kt
+@@ -0,0 +1,55 @@
++package ru.alexbur.fintess_manager.feature.clients.presentation
++
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import kotlinx.serialization.Serializable
++import org.koin.compose.viewmodel.koinViewModel
++import org.koin.core.parameter.ParametersHolder
++import ru.alexbur.fintess_manager.common_presentation.mvi.ShowSnackBar
++import ru.alexbur.fintess_manager.common_presentation.snackbar.LocalSnackbar
++import ru.alexbur.fintess_manager.feature.clients.presentation.content.ClientTrainingsScreenContent
++import ru.alexbur.fintess_manager.navigation.Navigator
++import ru.alexbur.fintess_manager.navigation.Route
++import ru.alexbur.fintess_manager.navigation.ScreenFactory
++
++@Serializable
++data class ClientTrainingsRoute(
++    val clientId: String,
++    val initialName: String,
++    val initialInitials: String,
++    val initialAvatarGradient: AvatarGradient,
++) : Route
++
++@Composable
++internal fun ClientTrainingsScreen(
++    navigator: Navigator,
++    route: ClientTrainingsRoute,
++    viewModel: ClientTrainingsViewModel = koinViewModel {
++        ParametersHolder(
++            mutableListOf(route.clientId, route.initialName, route.initialInitials, route.initialAvatarGradient),
++        )
++    },
++) {
++    val state by viewModel.viewState.collectAsStateWithLifecycle()
++    val showSnackbar = LocalSnackbar.current
++    LaunchedEffect(Unit) {
++        viewModel.viewEvent.collect { event ->
++            if (event is ShowSnackBar) showSnackbar(event.settings)
++        }
++    }
++    ClientTrainingsScreenContent(
++        state = state,
++        onAction = viewModel::obtainAction,
++        onBackClick = navigator::popBackStack,
++    )
++}
++
++class ClientTrainingsScreenFactory : ScreenFactory<ClientTrainingsRoute> {
++
++    @Composable
++    override fun create(navigator: Navigator, route: ClientTrainingsRoute) {
++        ClientTrainingsScreen(navigator, route)
++    }
++}
+diff --git a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientTrainingsViewModel.kt b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientTrainingsViewModel.kt
+new file mode 100644
+index 0000000..8612626
+--- /dev/null
++++ b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientTrainingsViewModel.kt
+@@ -0,0 +1,158 @@
++package ru.alexbur.fintess_manager.feature.clients.presentation
++
++import androidx.lifecycle.ViewModel
++import androidx.lifecycle.viewModelScope
++import kotlinx.coroutines.Job
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.asStateFlow
++import kotlinx.coroutines.flow.update
++import kotlinx.coroutines.launch
++import kotlinx.datetime.Clock
++import kotlinx.datetime.DateTimeUnit
++import kotlinx.datetime.LocalDate
++import kotlinx.datetime.TimeZone
++import kotlinx.datetime.minus
++import kotlinx.datetime.plus
++import kotlinx.datetime.toLocalDateTime
++import ru.alexbur.fintess_manager.common_presentation.EventFlow
++import ru.alexbur.fintess_manager.common_presentation.MutableEventFlow
++import ru.alexbur.fintess_manager.common_presentation.error_handler.FitnessManagerErrorHandler
++import ru.alexbur.fintess_manager.feature.clients.domain.interactor.ClientTrainingsInteractor
++import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientDetail
++import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientTraining
++import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientTrainingStatus
++
++internal class ClientTrainingsViewModel(
++    private val clientId: String,
++    initialName: String,
++    initialInitials: String,
++    initialAvatarGradient: AvatarGradient,
++    private val interactor: ClientTrainingsInteractor,
++    private val errorHandler: FitnessManagerErrorHandler,
++) : ViewModel() {
++
++    private val dayNames = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
++
++    private val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
++    private val monday = today.minus(today.dayOfWeek.ordinal, DateTimeUnit.DAY)
++
++    // Без NextWeek/PreviousWeek (см. plan.md) неделя фиксирована на момент создания ViewModel.
++    private val weekDays: List<TrainingDay> = (0..6).map { i ->
++        val date = monday.plus(i, DateTimeUnit.DAY)
++        TrainingDay(
++            name = dayNames[i],
++            number = date.dayOfMonth,
++            isToday = date == today,
++            date = date,
++        )
++    }
++
++    private val _viewState = MutableStateFlow(
++        ClientTrainingsViewState(
++            clientName = initialName,
++            initials = initialInitials,
++            avatarGradient = initialAvatarGradient,
++            days = weekDays,
++            selectedDayNumber = today.dayOfMonth,
++        ),
++    )
++    val viewState: StateFlow<ClientTrainingsViewState> = _viewState.asStateFlow()
++
++    private val _viewEvent = MutableEventFlow()
++    val viewEvent: EventFlow = _viewEvent
++
++    private var trainingsJob: Job? = null
++
++    init {
++        loadClientDetail()
++        loadTrainings(today)
++    }
++
++    fun obtainAction(action: ClientTrainingsAction) {
++        when (action) {
++            is ClientTrainingsAction.DaySelected -> selectDay(action.dayNumber)
++            ClientTrainingsAction.Retry -> {
++                _viewState.update { it.copy(isDetailLoading = true, isDetailError = false) }
++                loadClientDetail()
++            }
++
++            ClientTrainingsAction.RetryTrainings -> {
++                val date = weekDays.find { it.number == _viewState.value.selectedDayNumber }?.date ?: today
++                loadTrainings(date)
++            }
++        }
++    }
++
++    private fun selectDay(dayNumber: Int) {
++        val date = weekDays.find { it.number == dayNumber }?.date ?: return
++        _viewState.update { it.copy(selectedDayNumber = dayNumber) }
++        loadTrainings(date)
++    }
++
++    private fun loadClientDetail() {
++        viewModelScope.launch {
++            interactor.getClientDetail(clientId)
++                .onSuccess { detail: ClientDetail ->
++                    _viewState.update {
++                        it.copy(
++                            clientName = detail.name,
++                            initials = computeInitials(detail.name),
++                            isDetailLoading = false,
++                            isDetailError = false,
++                            clientSinceText = formatClientSince(detail.clientSince),
++                            remainingWorkouts = detail.remainingWorkouts,
++                            workoutsStatusText = detail.workoutsStatus,
++                            weightText = formatWeight(detail.weightKg),
++                            heightText = detail.heightCm.toString(),
++                            ageText = detail.age.toString(),
++                        )
++                    }
++                }
++                .onFailure { error: Throwable ->
++                    _viewState.update { it.copy(isDetailLoading = false, isDetailError = true) }
++                    _viewEvent.send(errorHandler.handleError(error))
++                }
++        }
++    }
++
++    private fun loadTrainings(date: LocalDate) {
++        // Race-guard: отменяем предыдущий in-flight запрос тренировок перед стартом нового — без
++        // этого более медленный ответ на предыдущий день мог бы перезаписать state поверх более
++        // свежего выбора дня (см. plan.md Decisions Made).
++        trainingsJob?.cancel()
++        trainingsJob = viewModelScope.launch {
++            _viewState.update { it.copy(isTrainingsLoading = true, isTrainingsError = false) }
++            interactor.getClientTrainings(clientId, date.toString())
++                .onSuccess { trainings: List<ClientTraining> ->
++                    val day = weekDays.find { it.date == date }
++                    _viewState.update {
++                        it.copy(
++                            trainings = trainings.map { training -> training.toClientTrainingItem() },
++                            sectionTitle = buildSectionTitle(
++                                count = trainings.size,
++                                isToday = day?.isToday ?: false,
++                                dayName = day?.name.orEmpty(),
++                            ),
++                            isTrainingsLoading = false,
++                            isTrainingsError = false,
++                        )
++                    }
++                }
++                .onFailure { error: Throwable ->
++                    _viewState.update { it.copy(isTrainingsLoading = false, isTrainingsError = true) }
++                    _viewEvent.send(errorHandler.handleError(error))
++                }
++        }
++    }
++
++    private fun ClientTraining.toClientTrainingItem() = ClientTrainingItem(
++        id = id,
++        timeRange = "$startTime — $endTime",
++        subtitle = "$title - $durationMinutes минут",
++        status = when (status) {
++            ClientTrainingStatus.ACTIVE -> TrainingStatus.Active
++            ClientTrainingStatus.SOON -> TrainingStatus.Soon
++        },
++    )
++}
+diff --git a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientTrainingsViewState.kt b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientTrainingsViewState.kt
+new file mode 100644
+index 0000000..d774818
+--- /dev/null
++++ b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientTrainingsViewState.kt
+@@ -0,0 +1,46 @@
++package ru.alexbur.fintess_manager.feature.clients.presentation
++
++import androidx.compose.runtime.Immutable
++import kotlinx.datetime.LocalDate
++import ru.alexbur.fintess_manager.common_presentation.mvi.ViewState
++
++@Immutable
++internal data class ClientTrainingsViewState(
++    val clientName: String,
++    val initials: String,
++    val avatarGradient: AvatarGradient,
++    val isDetailLoading: Boolean = true,
++    val isDetailError: Boolean = false,
++    val clientSinceText: String = "",
++    val remainingWorkouts: Int = 0,
++    val workoutsStatusText: String? = null,
++    val weightText: String = "",
++    val heightText: String = "",
++    val ageText: String = "",
++    val days: List<TrainingDay> = emptyList(),
++    val selectedDayNumber: Int = 0,
++    val sectionTitle: String = "",
++    val trainings: List<ClientTrainingItem> = emptyList(),
++    // Симметрично isDetailLoading: обе загрузки стартуют в init{} одинаково, асимметричный дефолт
++    // допускал бы кратковременный показ "Тренировок нет" до того, как корутина выставит true.
++    val isTrainingsLoading: Boolean = true,
++    val isTrainingsError: Boolean = false,
++) : ViewState
++
++@Immutable
++internal data class TrainingDay(
++    val name: String,
++    val number: Int,
++    val isToday: Boolean,
++    val date: LocalDate,
++)
++
++@Immutable
++internal data class ClientTrainingItem(
++    val id: Long,
++    val timeRange: String,
++    val subtitle: String,
++    val status: TrainingStatus,
++)
++
++internal enum class TrainingStatus { Active, Soon }
+diff --git a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientsScreen.kt b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientsScreen.kt
+index db5b698..96ec629 100644
+--- a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientsScreen.kt
++++ b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientsScreen.kt
+@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import kotlinx.serialization.Serializable
+ import org.koin.compose.viewmodel.koinViewModel
++import ru.alexbur.fintess_manager.common_presentation.mvi.Navigation
+ import ru.alexbur.fintess_manager.common_presentation.mvi.ShowSnackBar
+ import ru.alexbur.fintess_manager.common_presentation.snackbar.LocalSnackbar
+ import ru.alexbur.fintess_manager.feature.clients.presentation.content.ClientsScreenContent
+@@ -16,7 +17,7 @@ import ru.alexbur.fintess_manager.navigation.ScreenFactory
+ 
+ @Composable
+ internal fun ClientsScreen(
+-    @Suppress("UNUSED_PARAMETER") navigator: Navigator,
++    navigator: Navigator,
+     viewModel: ClientsViewModel = koinViewModel(),
+ ) {
+     val state by viewModel.viewState.collectAsStateWithLifecycle()
+@@ -25,6 +26,7 @@ internal fun ClientsScreen(
+         viewModel.viewEvent.collect { event ->
+             when (event) {
+                 is ShowSnackBar -> showSnackbar(event.settings)
++                is Navigation -> navigator.navigateTo(event.route)
+             }
+         }
+     }
+@@ -32,6 +34,7 @@ internal fun ClientsScreen(
+         state = state,
+         onLoadNextPage = viewModel::loadNextPage,
+         onRetry = viewModel::retry,
++        onClientClick = viewModel::onClientClicked,
+     )
+ }
+ 
+diff --git a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientsViewModel.kt b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientsViewModel.kt
+index 861204d..9e7d3ee 100644
+--- a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientsViewModel.kt
++++ b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientsViewModel.kt
+@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
+ import ru.alexbur.fintess_manager.common_presentation.EventFlow
+ import ru.alexbur.fintess_manager.common_presentation.MutableEventFlow
+ import ru.alexbur.fintess_manager.common_presentation.error_handler.FitnessManagerErrorHandler
++import ru.alexbur.fintess_manager.common_presentation.mvi.Navigation
+ import ru.alexbur.fintess_manager.feature.clients.domain.interactor.ClientsInteractor
+ import ru.alexbur.fintess_manager.feature.clients.domain.models.Client
+ import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientsPage
+@@ -52,6 +53,21 @@ internal class ClientsViewModel(
+         loadClients(isNextPage = true)
+     }
+ 
++    fun onClientClicked(client: ClientItem) {
++        viewModelScope.launch {
++            _viewEvent.send(
++                Navigation(
++                    ClientTrainingsRoute(
++                        clientId = client.id,
++                        initialName = client.name,
++                        initialInitials = client.initials,
++                        initialAvatarGradient = client.avatarGradient,
++                    ),
++                ),
++            )
++        }
++    }
++
+     private fun loadClients(isNextPage: Boolean = false) {
+         viewModelScope.launch {
+             _viewState.update {
+diff --git a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientsViewState.kt b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientsViewState.kt
+index fd32e7e..ee6b5bb 100644
+--- a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientsViewState.kt
++++ b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientsViewState.kt
+@@ -21,7 +21,9 @@ internal data class ClientItem(
+     val avatarGradient: AvatarGradient,
+ )
+ 
+-internal enum class AvatarGradient {
++// Public (not internal): referenced by the public ClientTrainingsRoute (ClientTrainingsScreen.kt),
++// which composeApp needs to construct — a public Route cannot expose an internal-typed property.
++enum class AvatarGradient {
+     Purple,
+     RedOrange,
+     GreenBlue,
+diff --git a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/content/ClientTrainingsScreenContent.kt b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/content/ClientTrainingsScreenContent.kt
+new file mode 100644
+index 0000000..5e85432
+--- /dev/null
++++ b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/content/ClientTrainingsScreenContent.kt
+@@ -0,0 +1,499 @@
++package ru.alexbur.fintess_manager.feature.clients.presentation.content
++
++import androidx.compose.foundation.background
++import androidx.compose.foundation.border
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.width
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.foundation.verticalScroll
++import androidx.compose.material.Button
++import androidx.compose.material.CircularProgressIndicator
++import androidx.compose.material.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.semantics.Role
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import ru.alexbur.fintess_manager.common_presentation.components.BaseScreen
++import ru.alexbur.fintess_manager.feature.clients.presentation.AvatarGradient
++import ru.alexbur.fintess_manager.feature.clients.presentation.ClientTrainingItem
++import ru.alexbur.fintess_manager.feature.clients.presentation.ClientTrainingsAction
++import ru.alexbur.fintess_manager.feature.clients.presentation.ClientTrainingsViewState
++import ru.alexbur.fintess_manager.feature.clients.presentation.TrainingDay
++import ru.alexbur.fintess_manager.feature.clients.presentation.TrainingStatus
++import ru.alexbur.fintess_manager.uikit.AppColors
++
++// Локальная копия градиента выбранного дня — тот же визуальный контракт, что
++// feature-calendar/.../ScreenTitle.kt (DayCell), сознательно не извлечена в uikit (см. plan.md
++// Decisions Made — третье дублирование принято, чтобы не трогать feature-calendar).
++private val SelectedDayGradient = Brush.horizontalGradient(
++    colors = listOf(AppColors.Purple, AppColors.PurpleEnd),
++)
++
++private val RemainingWorkoutsGradient = Brush.linearGradient(
++    colors = listOf(AppColors.GradientRedOrangeStart, AppColors.GradientRedOrangeEnd),
++)
++
++// Тёмный scrim поверх градиента карточки "ОСТАЛОСЬ ТРЕНИРОВОК", под текстом — обязателен, не
++// опционален: расчёт WCAG-контраста на сырых токенах градиента не проходит AA даже с непрозрачным
++// белым текстом (см. plan.md § UI / Decisions Made / Risks).
++private val RemainingWorkoutsScrim = Brush.verticalGradient(
++    colors = listOf(Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.15f)),
++)
++
++@Composable
++internal fun ClientTrainingsScreenContent(
++    state: ClientTrainingsViewState,
++    onAction: (ClientTrainingsAction) -> Unit,
++    onBackClick: () -> Unit,
++) {
++    // BaseScreen переиспользуется только как Box-контейнер (isLoading/toolbarState не передаются —
++    // обе загрузки локализованы в своих секциях, см. plan.md § UI). Material TopAppBar не
++    // используется — проект хендроллит header-composables, свой тёмный header ниже.
++    BaseScreen(
++        modifier = Modifier
++            .fillMaxSize()
++            .background(AppColors.BgScreen),
++    ) {
++        Column(
++            modifier = Modifier
++                .fillMaxSize()
++                .padding(horizontal = 20.dp),
++        ) {
++            Spacer(modifier = Modifier.height(20.dp))
++            ClientTrainingsHeader(onBackClick = onBackClick)
++            Spacer(modifier = Modifier.height(24.dp))
++            ClientHeaderRow(state = state)
++            Spacer(modifier = Modifier.height(20.dp))
++            if (state.isDetailError) {
++                DetailErrorBlock(onRetry = { onAction(ClientTrainingsAction.Retry) })
++            } else {
++                RemainingWorkoutsCard(state = state)
++                Spacer(modifier = Modifier.height(16.dp))
++                StatsRow(state = state)
++            }
++            Spacer(modifier = Modifier.height(24.dp))
++            WeekDaySelector(
++                days = state.days,
++                selectedDayNumber = state.selectedDayNumber,
++                onDaySelected = { dayNumber -> onAction(ClientTrainingsAction.DaySelected(dayNumber)) },
++            )
++            Spacer(modifier = Modifier.height(24.dp))
++            SectionHeader(title = state.sectionTitle)
++            Spacer(modifier = Modifier.height(16.dp))
++            TrainingsSection(
++                state = state,
++                onRetryTrainings = { onAction(ClientTrainingsAction.RetryTrainings) },
++                modifier = Modifier
++                    .weight(1f)
++                    .fillMaxWidth(),
++            )
++            Spacer(modifier = Modifier.height(24.dp))
++        }
++    }
++}
++
++@Composable
++private fun ClientTrainingsHeader(onBackClick: () -> Unit) {
++    Row(verticalAlignment = Alignment.CenterVertically) {
++        Box(
++            modifier = Modifier
++                // 48dp — минимальный рекомендованный touch target (не 40dp), визуальный круг может
++                // быть меньше, см. plan.md § UI.
++                .size(48.dp)
++                .clip(CircleShape)
++                .background(AppColors.BgDayCell)
++                .clickable(role = Role.Button, onClick = onBackClick)
++                .semantics { contentDescription = "Назад" },
++            contentAlignment = Alignment.Center,
++        ) {
++            Text(
++                text = "<",
++                color = AppColors.TextPrimary,
++                fontSize = 20.sp,
++                fontWeight = FontWeight.Bold,
++            )
++        }
++        Spacer(modifier = Modifier.width(12.dp))
++        Text(
++            text = "Тренировки клиента",
++            color = AppColors.TextPrimary,
++            fontSize = 20.sp,
++            fontWeight = FontWeight.Bold,
++        )
++    }
++}
++
++@Composable
++private fun ClientHeaderRow(state: ClientTrainingsViewState) {
++    Row(verticalAlignment = Alignment.CenterVertically) {
++        ClientDetailAvatar(initials = state.initials, gradient = state.avatarGradient)
++        Spacer(modifier = Modifier.width(12.dp))
++        Column {
++            Text(
++                text = state.clientName,
++                color = AppColors.TextPrimary,
++                fontSize = 18.sp,
++                fontWeight = FontWeight.Bold,
++            )
++            // Фиксированный слот высоты под "Клиент — с {дата}" — рендерится только когда
++            // clientSinceText непусто (иначе обрубленный текст "Клиент — с " на loading/error), но
++            // слот зарезервирован заранее, чтобы приход ответа не сдвигал остальной layout
++            // (plan.md § UI, non-blocking polish note).
++            Box(
++                modifier = Modifier.height(18.dp),
++                contentAlignment = Alignment.CenterStart,
++            ) {
++                if (state.clientSinceText.isNotBlank()) {
++                    Text(
++                        text = "Клиент — с ${state.clientSinceText}",
++                        color = AppColors.TextSecondary,
++                        fontSize = 12.sp,
++                        fontWeight = FontWeight.Normal,
++                    )
++                }
++            }
++        }
++    }
++}
++
++@Composable
++private fun ClientDetailAvatar(initials: String, gradient: AvatarGradient) {
++    val brush = when (gradient) {
++        AvatarGradient.Purple -> Brush.linearGradient(
++            colors = listOf(Color(0xFF6C63FF), Color(0xFF8B5CF6)),
++        )
++        AvatarGradient.RedOrange -> Brush.linearGradient(
++            colors = listOf(Color(0xFFFF5C7A), Color(0xFFFF8C42)),
++        )
++        AvatarGradient.GreenBlue -> Brush.linearGradient(
++            colors = listOf(Color(0xFF22D3A5), Color(0xFF4F8EF7)),
++        )
++        AvatarGradient.PurplePink -> Brush.linearGradient(
++            colors = listOf(Color(0xFF8B5CF6), Color(0xFFEC4899)),
++        )
++    }
++    Box(
++        modifier = Modifier
++            .size(56.dp)
++            .clip(RoundedCornerShape(16.dp))
++            .background(brush = brush),
++        contentAlignment = Alignment.Center,
++    ) {
++        Text(
++            text = initials,
++            color = Color.White,
++            fontSize = 18.sp,
++            fontWeight = FontWeight.Bold,
++        )
++    }
++}
++
++@Composable
++private fun DetailErrorBlock(onRetry: () -> Unit) {
++    Box(
++        modifier = Modifier
++            .fillMaxWidth()
++            .clip(RoundedCornerShape(20.dp))
++            .background(AppColors.BgCard)
++            .border(width = 1.dp, color = AppColors.BgCardBorder, shape = RoundedCornerShape(20.dp))
++            .padding(24.dp),
++        contentAlignment = Alignment.Center,
++    ) {
++        Column(horizontalAlignment = Alignment.CenterHorizontally) {
++            Text(
++                text = "Не удалось загрузить профиль",
++                color = AppColors.TextPrimary,
++                fontSize = 14.sp,
++                fontWeight = FontWeight.Bold,
++            )
++            Spacer(modifier = Modifier.height(12.dp))
++            Button(onClick = onRetry) {
++                Text(text = "Повторить")
++            }
++        }
++    }
++}
++
++@Composable
++private fun RemainingWorkoutsCard(state: ClientTrainingsViewState) {
++    Box(
++        modifier = Modifier
++            .fillMaxWidth()
++            .clip(RoundedCornerShape(20.dp))
++            .background(brush = RemainingWorkoutsGradient),
++    ) {
++        // Scrim-слой между фоновым градиентом и текстом — см. RemainingWorkoutsScrim.
++        Box(
++            modifier = Modifier
++                .matchParentSize()
++                .background(brush = RemainingWorkoutsScrim),
++        )
++        Column(modifier = Modifier.padding(20.dp)) {
++            Text(
++                text = "ОСТАЛОСЬ ТРЕНИРОВОК",
++                color = Color.White,
++                fontSize = 11.sp,
++                fontWeight = FontWeight.Bold,
++                letterSpacing = 1.5.sp,
++            )
++            Spacer(modifier = Modifier.height(8.dp))
++            Text(
++                text = state.remainingWorkouts.toString(),
++                color = Color.White,
++                fontSize = 40.sp,
++                fontWeight = FontWeight.Bold,
++            )
++            if (state.workoutsStatusText != null) {
++                Spacer(modifier = Modifier.height(8.dp))
++                Text(
++                    text = state.workoutsStatusText,
++                    color = Color.White,
++                    fontSize = 13.sp,
++                    fontWeight = FontWeight.Normal,
++                )
++            }
++        }
++    }
++}
++
++@Composable
++private fun StatsRow(state: ClientTrainingsViewState) {
++    Row(
++        modifier = Modifier.fillMaxWidth(),
++        horizontalArrangement = Arrangement.spacedBy(12.dp),
++    ) {
++        StatCard(label = "Вес", value = "${state.weightText} кг", modifier = Modifier.weight(1f))
++        StatCard(label = "Рост", value = "${state.heightText} см", modifier = Modifier.weight(1f))
++        StatCard(label = "Возраст", value = state.ageText, modifier = Modifier.weight(1f))
++    }
++}
++
++@Composable
++private fun StatCard(label: String, value: String, modifier: Modifier = Modifier) {
++    Box(
++        modifier = modifier
++            .clip(RoundedCornerShape(14.dp))
++            .background(AppColors.BgDayCell)
++            .padding(vertical = 14.dp),
++        contentAlignment = Alignment.Center,
++    ) {
++        Column(horizontalAlignment = Alignment.CenterHorizontally) {
++            Text(
++                text = value,
++                color = AppColors.TextPrimary,
++                fontSize = 16.sp,
++                fontWeight = FontWeight.Bold,
++            )
++            Spacer(modifier = Modifier.height(4.dp))
++            Text(
++                text = label,
++                color = AppColors.TextSecondary,
++                fontSize = 11.sp,
++                fontWeight = FontWeight.Normal,
++            )
++        }
++    }
++}
++
++@Composable
++private fun WeekDaySelector(
++    days: List<TrainingDay>,
++    selectedDayNumber: Int,
++    onDaySelected: (Int) -> Unit,
++) {
++    Row(
++        modifier = Modifier.fillMaxWidth(),
++        horizontalArrangement = Arrangement.SpaceBetween,
++    ) {
++        days.forEach { day ->
++            TrainingDayCell(
++                day = day,
++                isSelected = day.number == selectedDayNumber,
++                onClick = { onDaySelected(day.number) },
++            )
++        }
++    }
++}
++
++@Composable
++private fun TrainingDayCell(day: TrainingDay, isSelected: Boolean, onClick: () -> Unit) {
++    val shape = RoundedCornerShape(14.dp)
++    Box(
++        modifier = Modifier
++            .width(43.dp)
++            .height(62.dp)
++            .clip(shape)
++            .then(
++                if (isSelected) {
++                    Modifier.background(brush = SelectedDayGradient)
++                } else {
++                    Modifier.background(color = AppColors.BgDayCell)
++                },
++            )
++            .clickable(role = Role.Button, onClick = onClick)
++            .semantics { contentDescription = "${day.name}, ${day.number}, выбрать день" },
++        contentAlignment = Alignment.Center,
++    ) {
++        Column(
++            horizontalAlignment = Alignment.CenterHorizontally,
++            verticalArrangement = Arrangement.Center,
++        ) {
++            Text(
++                text = day.name,
++                color = if (isSelected) Color.White else AppColors.TextMuted,
++                fontSize = 9.sp,
++                fontWeight = FontWeight.Bold,
++            )
++            Text(
++                text = day.number.toString(),
++                color = if (isSelected) Color.White else AppColors.TextPrimary,
++                fontSize = 16.sp,
++                fontWeight = FontWeight.Bold,
++            )
++        }
++    }
++}
++
++@Composable
++private fun SectionHeader(title: String) {
++    Text(
++        text = title,
++        color = AppColors.TextPrimary,
++        fontSize = 14.sp,
++        fontWeight = FontWeight.Bold,
++    )
++}
++
++@Composable
++private fun TrainingsSection(
++    state: ClientTrainingsViewState,
++    onRetryTrainings: () -> Unit,
++    modifier: Modifier = Modifier,
++) {
++    // Три взаимоисключающих состояния — явно, не как решение на месте (см. plan.md § UI).
++    when {
++        state.isTrainingsLoading -> {
++            Box(modifier = modifier, contentAlignment = Alignment.TopCenter) {
++                CircularProgressIndicator(modifier = Modifier.size(28.dp))
++            }
++        }
++
++        state.isTrainingsError -> {
++            Box(modifier = modifier, contentAlignment = Alignment.TopCenter) {
++                Column(horizontalAlignment = Alignment.CenterHorizontally) {
++                    Text(
++                        text = "Не удалось загрузить тренировки",
++                        color = AppColors.TextPrimary,
++                        fontSize = 14.sp,
++                    )
++                    Spacer(modifier = Modifier.height(12.dp))
++                    Button(onClick = onRetryTrainings) {
++                        Text(text = "Повторить")
++                    }
++                }
++            }
++        }
++
++        state.trainings.isEmpty() -> {
++            Box(modifier = modifier, contentAlignment = Alignment.TopCenter) {
++                Text(
++                    text = "Тренировок нет",
++                    color = AppColors.TextSecondary,
++                    fontSize = 14.sp,
++                )
++            }
++        }
++
++        else -> {
++            Column(modifier = modifier.verticalScroll(rememberScrollState())) {
++                state.trainings.forEach { training ->
++                    TrainingCard(training = training)
++                    Spacer(modifier = Modifier.height(12.dp))
++                }
++            }
++        }
++    }
++}
++
++@Composable
++private fun TrainingCard(training: ClientTrainingItem) {
++    val shape = RoundedCornerShape(18.dp)
++    Box(
++        modifier = Modifier
++            .fillMaxWidth()
++            .height(68.dp)
++            .clip(shape)
++            .background(color = AppColors.BgCard)
++            .border(width = 1.dp, color = AppColors.BgCardBorder, shape = shape)
++            .padding(horizontal = 16.dp),
++        contentAlignment = Alignment.CenterStart,
++    ) {
++        Row(
++            modifier = Modifier.fillMaxWidth(),
++            horizontalArrangement = Arrangement.SpaceBetween,
++            verticalAlignment = Alignment.CenterVertically,
++        ) {
++            Column {
++                Text(
++                    text = training.timeRange,
++                    color = AppColors.TextPrimary,
++                    fontSize = 14.sp,
++                    fontWeight = FontWeight.Bold,
++                )
++                Spacer(modifier = Modifier.height(2.dp))
++                Text(
++                    text = training.subtitle,
++                    color = AppColors.TextSecondary,
++                    fontSize = 12.sp,
++                )
++            }
++            TrainingStatusPill(status = training.status)
++        }
++    }
++}
++
++@Composable
++private fun TrainingStatusPill(status: TrainingStatus) {
++    val pillColor = when (status) {
++        TrainingStatus.Active -> AppColors.Green
++        TrainingStatus.Soon -> AppColors.Purple
++    }
++    val pillText = when (status) {
++        TrainingStatus.Active -> "Активно"
++        TrainingStatus.Soon -> "Скоро"
++    }
++    Box(
++        modifier = Modifier
++            .clip(RoundedCornerShape(12.dp))
++            .background(color = pillColor)
++            .padding(horizontal = 10.dp, vertical = 5.dp),
++        contentAlignment = Alignment.Center,
++    ) {
++        Text(
++            text = pillText,
++            color = Color.White,
++            fontSize = 10.sp,
++            fontWeight = FontWeight.Bold,
++        )
++    }
++}
+diff --git a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/content/ClientsScreenContent.kt b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/content/ClientsScreenContent.kt
+index 46e35a2..be712f0 100644
+--- a/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/content/ClientsScreenContent.kt
++++ b/feature-clients/src/commonMain/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/content/ClientsScreenContent.kt
+@@ -2,6 +2,7 @@ package ru.alexbur.fintess_manager.feature.clients.presentation.content
+ 
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.border
++import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
+@@ -27,6 +28,9 @@ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.clip
+ import androidx.compose.ui.graphics.Brush
+ import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.semantics.Role
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.semantics
+ import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+@@ -40,6 +44,7 @@ internal fun ClientsScreenContent(
+     state: ClientsViewState,
+     onLoadNextPage: () -> Unit,
+     onRetry: () -> Unit,
++    onClientClick: (ClientItem) -> Unit,
+ ) {
+     Column(
+         modifier = Modifier
+@@ -71,6 +76,7 @@ internal fun ClientsScreenContent(
+             ClientsCard(
+                 clients = state.clients,
+                 onLoadNextPage = onLoadNextPage,
++                onClientClick = onClientClick,
+                 modifier = Modifier.weight(1f),
+             )
+         }
+@@ -151,6 +157,7 @@ private fun SearchBar() {
+ private fun ClientsCard(
+     clients: List<ClientItem>,
+     onLoadNextPage: () -> Unit,
++    onClientClick: (ClientItem) -> Unit,
+     modifier: Modifier = Modifier,
+ ) {
+     val listState = rememberLazyListState()
+@@ -177,7 +184,7 @@ private fun ClientsCard(
+             .padding(horizontal = 16.dp),
+     ) {
+         itemsIndexed(clients, key = { _, client -> client.id }) { index, client ->
+-            ClientRow(client = client)
++            ClientRow(client = client, onClick = { onClientClick(client) })
+             if (index < clients.lastIndex) {
+                 Box(
+                     modifier = Modifier
+@@ -191,10 +198,12 @@ private fun ClientsCard(
+ }
+ 
+ @Composable
+-private fun ClientRow(client: ClientItem) {
++private fun ClientRow(client: ClientItem, onClick: () -> Unit) {
+     Row(
+         modifier = Modifier
+             .fillMaxWidth()
++            .clickable(role = Role.Button, onClick = onClick)
++            .semantics { contentDescription = "Клиент ${client.name}" }
+             .padding(vertical = 12.dp),
+         verticalAlignment = Alignment.CenterVertically,
+     ) {
+diff --git a/feature-clients/src/commonTest/kotlin/ru/alexbur/fintess_manager/feature/clients/data/mapper/ClientDetailMapperTest.kt b/feature-clients/src/commonTest/kotlin/ru/alexbur/fintess_manager/feature/clients/data/mapper/ClientDetailMapperTest.kt
+new file mode 100644
+index 0000000..0dfadee
+--- /dev/null
++++ b/feature-clients/src/commonTest/kotlin/ru/alexbur/fintess_manager/feature/clients/data/mapper/ClientDetailMapperTest.kt
+@@ -0,0 +1,57 @@
++package ru.alexbur.fintess_manager.feature.clients.data.mapper
++
++import kotlinx.datetime.LocalDate
++import ru.alexbur.fintess_manager.feature.clients.data.models.response.ClientDetailResponse
++import kotlin.test.Test
++import kotlin.test.assertEquals
++
++class ClientDetailMapperTest {
++
++    private val mapper = ClientDetailMapper()
++
++    @Test
++    fun `map parses clientSince and copies all fields`() {
++        val dto = ClientDetailResponse(
++            relationshipsId = "rel-1",
++            firstName = "Иван",
++            lastName = "Иванов",
++            remainingWorkouts = 5,
++            workoutsStatus = "Пора предложить продление!",
++            weightKg = 68.4,
++            heightCm = 178,
++            age = 29,
++            clientSince = "2026-03-01",
++        )
++
++        val result = mapper.map(dto)
++
++        assertEquals("rel-1", result.relationshipsId)
++        assertEquals("Иван Иванов", result.name)
++        assertEquals(5, result.remainingWorkouts)
++        assertEquals("Пора предложить продление!", result.workoutsStatus)
++        assertEquals(68.4, result.weightKg)
++        assertEquals(178, result.heightCm)
++        assertEquals(29, result.age)
++        assertEquals(LocalDate(2026, 3, 1), result.clientSince)
++    }
++
++    @Test
++    fun `map handles null workoutsStatus`() {
++        val dto = ClientDetailResponse(
++            relationshipsId = "rel-2",
++            firstName = "Пётр",
++            lastName = "Петров",
++            remainingWorkouts = 0,
++            workoutsStatus = null,
++            weightKg = 80.0,
++            heightCm = 182,
++            age = 40,
++            clientSince = "2025-11-20",
++        )
++
++        val result = mapper.map(dto)
++
++        assertEquals(null, result.workoutsStatus)
++        assertEquals(LocalDate(2025, 11, 20), result.clientSince)
++    }
++}
+diff --git a/feature-clients/src/commonTest/kotlin/ru/alexbur/fintess_manager/feature/clients/data/mapper/ClientTrainingMapperTest.kt b/feature-clients/src/commonTest/kotlin/ru/alexbur/fintess_manager/feature/clients/data/mapper/ClientTrainingMapperTest.kt
+new file mode 100644
+index 0000000..41f145a
+--- /dev/null
++++ b/feature-clients/src/commonTest/kotlin/ru/alexbur/fintess_manager/feature/clients/data/mapper/ClientTrainingMapperTest.kt
+@@ -0,0 +1,48 @@
++package ru.alexbur.fintess_manager.feature.clients.data.mapper
++
++import ru.alexbur.fintess_manager.feature.clients.data.models.response.ClientTrainingResponse
++import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientTrainingStatus
++import kotlin.test.Test
++import kotlin.test.assertEquals
++
++class ClientTrainingMapperTest {
++
++    private val mapper = ClientTrainingMapper()
++
++    @Test
++    fun `map copies fields and resolves known status`() {
++        val dto = ClientTrainingResponse(
++            id = 42L,
++            startTime = "08:00",
++            endTime = "09:00",
++            durationMinutes = 60,
++            title = "Силовая",
++            status = "active",
++        )
++
++        val result = mapper.map(dto)
++
++        assertEquals(42L, result.id)
++        assertEquals("08:00", result.startTime)
++        assertEquals("09:00", result.endTime)
++        assertEquals(60, result.durationMinutes)
++        assertEquals("Силовая", result.title)
++        assertEquals(ClientTrainingStatus.ACTIVE, result.status)
++    }
++
++    @Test
++    fun `map falls back to SOON for unknown status`() {
++        val dto = ClientTrainingResponse(
++            id = 1L,
++            startTime = "10:00",
++            endTime = "11:00",
++            durationMinutes = 30,
++            title = "Кардио",
++            status = "bogus",
++        )
++
++        val result = mapper.map(dto)
++
++        assertEquals(ClientTrainingStatus.SOON, result.status)
++    }
++}
+diff --git a/feature-clients/src/commonTest/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientTrainingsFormattersTest.kt b/feature-clients/src/commonTest/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientTrainingsFormattersTest.kt
+new file mode 100644
+index 0000000..431eaea
+--- /dev/null
++++ b/feature-clients/src/commonTest/kotlin/ru/alexbur/fintess_manager/feature/clients/presentation/ClientTrainingsFormattersTest.kt
+@@ -0,0 +1,44 @@
++package ru.alexbur.fintess_manager.feature.clients.presentation
++
++import kotlinx.datetime.LocalDate
++import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientTrainingStatus
++import kotlin.test.Test
++import kotlin.test.assertEquals
++
++class ClientTrainingsFormattersTest {
++
++    @Test
++    fun `formatWeight rounds to one decimal digit`() {
++        assertEquals("68.4", formatWeight(68.44))
++    }
++
++    @Test
++    fun `formatClientSince renders genitive month name`() {
++        assertEquals("1 марта 2026", formatClientSince(LocalDate(2026, 3, 1)))
++    }
++
++    @Test
++    fun `buildSectionTitle pluralizes single training`() {
++        assertEquals("Сегодня — 1 тренировка", buildSectionTitle(count = 1, isToday = true, dayName = "Пн"))
++    }
++
++    @Test
++    fun `buildSectionTitle pluralizes few trainings`() {
++        assertEquals("Пн — 2 тренировки", buildSectionTitle(count = 2, isToday = false, dayName = "Пн"))
++    }
++
++    @Test
++    fun `buildSectionTitle pluralizes many trainings`() {
++        assertEquals("Пн — 5 тренировок", buildSectionTitle(count = 5, isToday = false, dayName = "Пн"))
++    }
++
++    @Test
++    fun `computeInitials takes first two initials`() {
++        assertEquals("ИИ", computeInitials("Иван Иванов"))
++    }
++
++    @Test
++    fun `ClientTrainingStatus create falls back to SOON for unknown value`() {
++        assertEquals(ClientTrainingStatus.SOON, ClientTrainingStatus.create("bogus"))
++    }
++}
+diff --git a/uikit/src/commonMain/kotlin/ru/alexbur/fintess_manager/uikit/AppColors.kt b/uikit/src/commonMain/kotlin/ru/alexbur/fintess_manager/uikit/AppColors.kt
+index 24d9e12..9924261 100644
+--- a/uikit/src/commonMain/kotlin/ru/alexbur/fintess_manager/uikit/AppColors.kt
++++ b/uikit/src/commonMain/kotlin/ru/alexbur/fintess_manager/uikit/AppColors.kt
+@@ -18,4 +18,9 @@ object AppColors {
+     val PurpleTabActive = Color(0xFF6C63FF).copy(alpha = 0.15f)
+ 
+     val Green = Color(0xFF22D3A5)
++
++    // "ОСТАЛОСЬ ТРЕНИРОВОК" card gradient (feature-clients, ClientTrainingsScreenContent) — same
++    // values already used un-centralized for AvatarGradient.RedOrange in ClientsScreenContent.kt.
++    val GradientRedOrangeStart = Color(0xFFFF5C7A)
++    val GradientRedOrangeEnd = Color(0xFFFF8C42)
+ }

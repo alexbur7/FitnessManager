@@ -37,6 +37,6 @@ val clientsModule = module {
     // месте вызова, что привело бы к NoDefinitionFoundException в рантайме при первом клике на
     // клиента (см. plan.md Decisions Made — прецедент LoginModule.kt:16-18).
     viewModel { parameters ->
-        ClientTrainingsViewModel(parameters.get(), parameters.get(), parameters.get(), parameters.get(), get(), get())
+        ClientTrainingsViewModel(parameters.get(), get(), get())
     }
 }

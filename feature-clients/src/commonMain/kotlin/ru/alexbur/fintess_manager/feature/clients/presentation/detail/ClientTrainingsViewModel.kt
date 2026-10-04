@@ -2,7 +2,10 @@ package ru.alexbur.fintess_manager.feature.clients.presentation.detail
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,21 +15,20 @@ import kotlinx.datetime.Clock
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import ru.alexbur.fintess_manager.common_presentation.EventFlow
 import ru.alexbur.fintess_manager.common_presentation.MutableEventFlow
 import ru.alexbur.fintess_manager.common_presentation.error_handler.FitnessManagerErrorHandler
+import ru.alexbur.fintess_manager.common_presentation.utils.computeAvatarGradient
 import ru.alexbur.fintess_manager.feature.clients.domain.interactor.ClientTrainingsInteractor
 import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientDetail
 import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientTraining
 import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientTrainingStatus
-import ru.alexbur.fintess_manager.feature.clients.presentation.list.AvatarGradient
 
 internal class ClientTrainingsViewModel(
-    private val clientId: String,
-    initialName: String,
-    initialInitials: String,
-    initialAvatarGradient: AvatarGradient,
+    private val relationshipId: String,
     private val interactor: ClientTrainingsInteractor,
     private val errorHandler: FitnessManagerErrorHandler,
 ) : ViewModel() {
@@ -49,9 +51,9 @@ internal class ClientTrainingsViewModel(
 
     private val _viewState = MutableStateFlow(
         ClientTrainingsViewState(
-            clientName = initialName,
-            initials = initialInitials,
-            avatarGradient = initialAvatarGradient,
+            clientName = "",
+            initials = "",
+            avatarGradient = computeAvatarGradient(relationshipId),
             days = weekDays,
             selectedDayNumber = today.dayOfMonth,
         ),
@@ -64,8 +66,7 @@ internal class ClientTrainingsViewModel(
     private var trainingsJob: Job? = null
 
     init {
-        loadClientDetail()
-        loadTrainings(today)
+        loadInitialData()
     }
 
     fun obtainAction(action: ClientTrainingsAction) {
@@ -89,9 +90,52 @@ internal class ClientTrainingsViewModel(
         loadTrainings(date)
     }
 
+    // Первая загрузка экрана: оба запроса идут параллельно, но рендерятся одним update — иначе
+    // экран перерисовывался бы дважды в недетерминированном порядке (кто из двух ответит первым).
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun loadInitialData() {
+        viewModelScope.launch {
+            val detailDeferred = async { interactor.getClientDetail(relationshipId) }
+            val trainingsDeferred = async { interactor.getClientTrainings(relationshipId, today.toString()) }
+            val data = awaitAll(detailDeferred, trainingsDeferred)
+            // awaitAll здесь только для синхронизации (ждём оба); .getCompleted() достаёт значение
+            // каждого Deferred по его собственному типу — если бы тип брался из awaitAll(...), Kotlin
+            // вывел бы общий супертип Result<ClientDetail> и Result<List<ClientTraining>> как Result<Any>
+            // (Result<out T> ковариантен), стирая полезную типизацию.
+            val detailResult = detailDeferred.getCompleted()
+            val trainingsResult = trainingsDeferred.getCompleted()
+
+            val day = weekDays.find { it.date == today }
+            _viewState.update { state ->
+                state.copy(
+                    clientName = detailResult.getOrNull()?.name ?: state.clientName,
+                    initials = detailResult.getOrNull()?.let { computeInitials(it.name) } ?: state.initials,
+                    isDetailLoading = false,
+                    isDetailError = detailResult.isFailure,
+                    clientSinceText = detailResult.getOrNull()?.let { formatClientSince(it.clientSince) }
+                        ?: state.clientSinceText,
+                    remainingWorkouts = detailResult.getOrNull()?.remainingWorkouts ?: state.remainingWorkouts,
+                    workoutsStatusText = detailResult.getOrNull()?.workoutsStatus ?: state.workoutsStatusText,
+                    weightText = detailResult.getOrNull()?.let { formatWeight(it.weightKg) } ?: state.weightText,
+                    heightText = detailResult.getOrNull()?.heightCm?.toString() ?: state.heightText,
+                    ageText = detailResult.getOrNull()?.age?.toString() ?: state.ageText,
+                    trainings = trainingsResult.getOrNull()?.map { it.toClientTrainingItem() } ?: state.trainings,
+                    sectionTitle = trainingsResult.getOrNull()?.let {
+                        buildSectionTitle(count = it.size, isToday = day?.isToday ?: false, dayName = day?.name.orEmpty())
+                    } ?: state.sectionTitle,
+                    isTrainingsLoading = false,
+                    isTrainingsError = trainingsResult.isFailure,
+                )
+            }
+
+            detailResult.exceptionOrNull()?.let { _viewEvent.send(errorHandler.handleError(it)) }
+            trainingsResult.exceptionOrNull()?.let { _viewEvent.send(errorHandler.handleError(it)) }
+        }
+    }
+
     private fun loadClientDetail() {
         viewModelScope.launch {
-            interactor.getClientDetail(clientId)
+            interactor.getClientDetail(relationshipId)
                 .onSuccess { detail: ClientDetail ->
                     _viewState.update {
                         it.copy(
@@ -122,7 +166,7 @@ internal class ClientTrainingsViewModel(
         trainingsJob?.cancel()
         trainingsJob = viewModelScope.launch {
             _viewState.update { it.copy(isTrainingsLoading = true, isTrainingsError = false) }
-            interactor.getClientTrainings(clientId, date.toString())
+            interactor.getClientTrainings(relationshipId, date.toString())
                 .onSuccess { trainings: List<ClientTraining> ->
                     val day = weekDays.find { it.date == date }
                     _viewState.update {

@@ -42,6 +42,10 @@ kotlin {
             implementation(project(":navigation"))
             implementation(project(":network"))
         }
+
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
+        }
     }
 }
 

@@ -2,16 +2,19 @@ package ru.alexbur.fintess_manager.feature.calendar.presentation.content
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.IconButton
 import androidx.compose.material.Text
@@ -21,8 +24,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.alexbur.fintess_manager.feature.calendar.presentation.CalendarDay
@@ -76,7 +84,10 @@ internal fun WeekNavigation(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onPreviousWeek) {
+        IconButton(
+            onClick = onPreviousWeek,
+            modifier = Modifier.semantics { contentDescription = "Предыдущая неделя" },
+        ) {
             Text(
                 text = "←",
                 color = AppColors.TextPrimary,
@@ -90,7 +101,10 @@ internal fun WeekNavigation(
             onDaySelected = onDaySelected,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = onNextWeek) {
+        IconButton(
+            onClick = onNextWeek,
+            modifier = Modifier.semantics { contentDescription = "Следующая неделя" },
+        ) {
             Text(
                 text = "→",
                 color = AppColors.TextPrimary,
@@ -108,31 +122,40 @@ private fun WeekStrip(
     onDaySelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        days.forEach { day ->
-            DayCell(
-                day = day,
-                isSelected = day.number == selectedDayNumber,
-                onClick = { onDaySelected(day.number) },
-            )
+    if (days.isEmpty()) return
+    BoxWithConstraints(modifier = modifier) {
+        val cellWidth = LocalDensity.current.weekDayWidth(constraints.maxWidth, days.size)
+        Row(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            days.forEach { day ->
+                DayCell(
+                    day = day,
+                    isSelected = day.number == selectedDayNumber,
+                    onClick = { onDaySelected(day.number) },
+                    modifier = Modifier.width(cellWidth),
+                )
+            }
         }
     }
 }
+
+// Целые пиксели исключают переполнение последней ячейки из-за округления каждой ширины.
+internal fun Density.weekDayWidth(stripWidthPx: Int, dayCount: Int): Dp =
+    minOf(43.dp.roundToPx(), stripWidthPx / dayCount).toDp()
 
 @Composable
 private fun DayCell(
     day: CalendarDay,
     isSelected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(14.dp)
     Box(
-        modifier = Modifier
-            .width(43.dp)
-            .height(62.dp)
+        modifier = modifier
+            .heightIn(min = 62.dp)
             .clip(shape)
             .then(
                 if (isSelected) {
@@ -141,7 +164,8 @@ private fun DayCell(
                     Modifier.background(color = AppColors.BgDayCell)
                 },
             )
-            .clickable(
+            .selectable(
+                selected = isSelected,
                 role = Role.Button,
                 onClick = onClick,
             ),

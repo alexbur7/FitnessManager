@@ -84,6 +84,16 @@ internal fun ClientsScreenContent(
     }
 }
 
+internal fun formatClientCount(count: Int): String {
+    val word = when {
+        count % 100 in 11..14 -> "клиентов"
+        count % 10 == 1 -> "клиент"
+        count % 10 in 2..4 -> "клиента"
+        else -> "клиентов"
+    }
+    return "$count $word"
+}
+
 @Composable
 private fun ClientsHeader(clientCount: Int) {
     Row(
@@ -99,7 +109,7 @@ private fun ClientsHeader(clientCount: Int) {
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "$clientCount клиентов",
+                text = formatClientCount(clientCount),
                 color = AppColors.TextSecondary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Normal,

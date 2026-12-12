@@ -70,6 +70,11 @@ kotlin {
             implementation(project(":feature-clients"))
         }
 
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutines.test)
+        }
+
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
         }
@@ -77,6 +82,9 @@ kotlin {
 }
 
 android {
+    // Compose Runtime calls android.os.Trace even in a headless JVM composition.
+    testOptions.unitTests.isReturnDefaultValues = true
+
     namespace = "ru.alexbur.fintess_manager"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 

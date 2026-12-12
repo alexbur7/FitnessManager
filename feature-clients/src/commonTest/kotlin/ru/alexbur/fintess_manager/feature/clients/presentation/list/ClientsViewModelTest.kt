@@ -2,6 +2,7 @@ package ru.alexbur.fintess_manager.feature.clients.presentation.list
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -9,12 +10,15 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import ru.alexbur.fintess_manager.common_presentation.error_handler.FitnessManagerErrorHandler
+import ru.alexbur.fintess_manager.common_presentation.mvi.Navigation
 import ru.alexbur.fintess_manager.common_presentation.mvi.ShowSnackBar
 import ru.alexbur.fintess_manager.feature.clients.domain.interactor.ClientsInteractor
 import ru.alexbur.fintess_manager.feature.clients.domain.models.Client
 import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientsPage
 import ru.alexbur.fintess_manager.feature.clients.domain.repository.ClientsRepository
+import ru.alexbur.fintess_manager.feature.clients.presentation.detail.ClientTrainingsRoute
 import ru.alexbur.fintess_manager.feature.clients.presentation.list.content.nextPageOffset
+import ru.alexbur.fintess_manager.navigation.Route
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -22,7 +26,67 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class ClientsPaginationTest {
+class ClientsViewModelTest {
+
+    @Test
+    fun `rapid taps open only the first client until the list resumes`() = withClients { model, _ ->
+        val routes = collectRoutes(model)
+        model.onListResumed()
+        runCurrent()
+        val clients = model.viewState.value.clients
+
+        model.onClientClicked(clients[0])
+        model.onClientClicked(clients[0])
+        model.onClientClicked(clients[1])
+        runCurrent()
+        model.onClientClicked(clients[0])
+        runCurrent()
+
+        assertEquals(listOf(ClientTrainingsRoute("1")), routes)
+    }
+
+    @Test
+    fun `taps before resume or after pause do not navigate`() = withClients { model, _ ->
+        val routes = collectRoutes(model)
+        runCurrent()
+        val client = model.viewState.value.clients.first()
+
+        model.onClientClicked(client)
+        model.onListResumed()
+        model.onListPaused()
+        model.onClientClicked(client)
+        runCurrent()
+        assertTrue(routes.isEmpty())
+    }
+
+    @Test
+    fun `returning to the list allows immediate reopening of the same client`() = withClients { model, _ ->
+        val routes = collectRoutes(model)
+        runCurrent()
+        val client = model.viewState.value.clients.first()
+
+        model.onListResumed()
+        model.onClientClicked(client)
+        runCurrent()
+        assertEquals(listOf(ClientTrainingsRoute("1")), routes)
+
+        model.onListPaused()
+        model.onListResumed()
+        model.onClientClicked(client)
+        runCurrent()
+
+        assertEquals(listOf(ClientTrainingsRoute("1"), ClientTrainingsRoute("1")), routes)
+    }
+
+    private fun TestScope.collectRoutes(model: ClientsViewModel): List<Route> {
+        val routes = mutableListOf<Route>()
+        backgroundScope.launch {
+            model.viewEvent.collect { event ->
+                if (event is Navigation) routes.add(event.route)
+            }
+        }
+        return routes
+    }
 
     @Test
     fun `scrolling after an empty initial layout loads all 41 clients once`() = withClients { model, repository ->

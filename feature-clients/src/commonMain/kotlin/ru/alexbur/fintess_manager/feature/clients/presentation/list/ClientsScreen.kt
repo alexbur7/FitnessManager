@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.serialization.Serializable
 import org.koin.compose.viewmodel.koinViewModel
@@ -22,7 +23,11 @@ internal fun ClientsScreen(
 ) {
     val state by viewModel.viewState.collectAsStateWithLifecycle()
     val showSnackbar = LocalSnackbar.current
-    LaunchedEffect(Unit) {
+    LifecycleResumeEffect(viewModel) {
+        viewModel.onListResumed()
+        onPauseOrDispose { viewModel.onListPaused() }
+    }
+    LaunchedEffect(viewModel) {
         viewModel.viewEvent.collect { event ->
             when (event) {
                 is ShowSnackBar -> showSnackbar(event.settings)

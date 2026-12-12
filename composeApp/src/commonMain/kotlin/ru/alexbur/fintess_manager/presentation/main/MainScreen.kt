@@ -19,17 +19,14 @@ import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -55,7 +52,7 @@ internal fun MainScreen(
     navigator: Navigator,
     modifier: Modifier = Modifier,
 ) {
-    var currentTab by remember { mutableStateOf(BottomNavTab.Schedule) }
+    var currentTab by rememberSaveable { mutableStateOf(BottomNavTab.Schedule) }
 
     Scaffold(
         modifier = modifier,
@@ -72,64 +69,42 @@ internal fun MainScreen(
                 .fillMaxSize()
                 .padding(paddingValues),
         ) {
-            TabContent(
-                isVisible = currentTab == BottomNavTab.Schedule,
-                startDestination = CalendarRoute::class
-            ) {
-                CalendarComposeScreenFactory(this).create(it)
+            ActiveTabContent(currentTab) { tab ->
+                when (tab) {
+                    BottomNavTab.Schedule -> TabContent(CalendarRoute::class) {
+                        CalendarComposeScreenFactory(this).create(it)
+                    }
+                    BottomNavTab.Clients -> TabContent(ClientsRoute::class) {
+                        ClientsComposeScreenFactory(this).create(it)
+                    }
+                    BottomNavTab.Workouts, BottomNavTab.Profile -> Unit
+                }
             }
-            TabContent(
-                isVisible = currentTab == BottomNavTab.Clients,
-                startDestination = ClientsRoute::class,
-            ) {
-                ClientsComposeScreenFactory(this).create(it)
-            }
-            /*TabContent(isVisible = currentTab == BottomNavTab.Workouts) {
-
-            }
-            TabContent(isVisible = currentTab == BottomNavTab.Profile) {
-
-            }*/
         }
     }
 }
 
 @Composable
+internal fun ActiveTabContent(
+    tab: BottomNavTab,
+    content: @Composable (BottomNavTab) -> Unit,
+) {
+    // Только видимый NavHost обрабатывает «Назад». Стек остальных вкладок сохраняет rememberNavController.
+    val stateHolder = rememberSaveableStateHolder()
+    stateHolder.SaveableStateProvider(tab.name) {
+        content(tab)
+    }
+}
+
+@Composable
 private fun TabContent(
-    isVisible: Boolean,
     startDestination: KClass<*>,
-    modifier: Modifier = Modifier,
-    builder: NavGraphBuilder.(Navigator) -> Unit
+    builder: NavGraphBuilder.(Navigator) -> Unit,
 ) {
     val navController = rememberNavController()
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .zIndex(if (isVisible) 1f else 0f)
-            .alpha(if (isVisible) 1f else 0f)
-            .then(
-                if (!isVisible) {
-                    Modifier.pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                awaitPointerEvent(PointerEventPass.Initial)
-                                    .changes
-                                    .forEach { it.consume() }
-                            }
-                        }
-                    }
-                } else {
-                    Modifier
-                }
-            ),
-    ) {
-        val navigator = rememberNavigator(navController)
-        NavHost(
-            navController = navController,
-            startDestination = startDestination
-        ) {
-            builder(navigator)
-        }
+    val navigator = rememberNavigator(navController)
+    NavHost(navController = navController, startDestination = startDestination) {
+        builder(navigator)
     }
 }
 

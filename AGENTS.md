@@ -43,7 +43,7 @@
 ### Навигация
 
 - Корневой `AppComposeScreenFactory` регистрирует `LoginRoute` и `MainRoute`. Сейчас `AppViewModel.startDestination` всегда возвращает `MainRoute`. Приложение открывает «Расписание» без проверки токена.
-- У «Расписания» и «Клиентов» собственные `NavHost` и `NavController`. Оба остаются в композиции при переключении вкладок. Регистрация экрана только в корневом графе не сделает его доступным через навигатор вкладки.
+- У «Расписания» и «Клиентов» собственные `NavHost` и `NavController`. `ActiveTabContent` оставляет в композиции только текущую вкладку. `rememberSaveableStateHolder` сохраняет состояние остальных, чтобы системная кнопка «Назад» не меняла скрытый стек. Регистрация экрана только в корневом графе не сделает его доступным через навигатор вкладки.
 - `ClientsRoute` и `ClientTrainingsRoute` зарегистрированы вместе в `ClientsComposeScreenFactory`. Вкладки «Тренировки» и «Профиль» видны в нижнем меню, но их содержимое в `MainScreen.kt` пока не подключено.
 
 ## Данные и поведение
@@ -63,12 +63,15 @@
 ./gradlew :composeApp:assembleDebug
 
 # Тесты из commonTest на Android JVM
-./gradlew :feature-clients:testDebugUnitTest :common-presentation:testDebugUnitTest
+./gradlew :composeApp:testDebugUnitTest :feature-calendar:testDebugUnitTest :feature-clients:testDebugUnitTest :common-presentation:testDebugUnitTest
 
 # Компиляция Kotlin для симулятора iOS на Mac с Apple Silicon и Xcode
 ./gradlew :composeApp:compileKotlinIosSimulatorArm64
+
+# Тесты из commonTest на симуляторе iOS
+./gradlew :composeApp:iosSimulatorArm64Test :feature-calendar:iosSimulatorArm64Test :feature-clients:iosSimulatorArm64Test :common-presentation:iosSimulatorArm64Test
 ```
 
 Для запуска iOS открой `iosApp/iosApp.xcodeproj`. При сборке Xcode вызывает `:composeApp:embedAndSignAppleFrameworkForXcode` для фреймворка `ComposeApp`.
 
-Тесты мапперов, форматирования и градиента аватара лежат в `src/commonTest/kotlin` соответствующих модулей и используют `kotlin.test`. Добавляй тесты изменённой логики рядом с ними. При изменениях UI проверяй загрузку, пустой ответ, ошибку и повторный запрос. Для карточки клиента отдельно проверь ошибки профиля и тренировок, смену дня и возврат к списку после переключения вкладок.
+Тесты навигации, ViewModel, компоновки календаря, мапперов и форматирования лежат в `src/commonTest/kotlin` соответствующих модулей и используют `kotlin.test`. Добавляй тесты изменённой логики рядом с ними. При изменениях UI проверяй загрузку, пустой ответ, ошибку и повторный запрос. Для карточки клиента отдельно проверь ошибки профиля и тренировок, смену дня и возврат к списку после переключения вкладок.

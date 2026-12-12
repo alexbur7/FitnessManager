@@ -23,6 +23,7 @@ internal class ClientsViewModel(
 ) : ViewModel() {
 
     private val limit = 20
+    private var canOpenClient = false
 
     private val _viewState = MutableStateFlow(
         ClientsViewState(
@@ -51,12 +52,20 @@ internal class ClientsViewModel(
         loadClients(offset)
     }
 
+    fun onListResumed() {
+        canOpenClient = true
+    }
+
+    fun onListPaused() {
+        canOpenClient = false
+    }
+
     fun onClientClicked(client: ClientItem) {
-        viewModelScope.launch {
-            _viewEvent.send(
-                Navigation(ClientTrainingsRoute(relationshipId = client.id)),
-            )
-        }
+        if (!canOpenClient) return
+        // Второй клик может прийти до паузы списка, пока ещё выполняется переход.
+        canOpenClient = false
+        val event = Navigation(ClientTrainingsRoute(relationshipId = client.id))
+        if (_viewEvent.trySend(event).isFailure) canOpenClient = true
     }
 
     private fun loadClients(offset: Int = 0) {

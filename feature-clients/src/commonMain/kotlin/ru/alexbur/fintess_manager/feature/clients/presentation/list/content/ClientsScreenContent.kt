@@ -42,7 +42,7 @@ import ru.alexbur.fintess_manager.uikit.AppColors
 @Composable
 internal fun ClientsScreenContent(
     state: ClientsViewState,
-    onLoadNextPage: () -> Unit,
+    onLoadNextPage: (Int) -> Unit,
     onRetry: () -> Unit,
     onClientClick: (ClientItem) -> Unit,
 ) {
@@ -153,22 +153,28 @@ private fun SearchBar() {
     }
 }
 
+internal fun nextPageOffset(totalItemsCount: Int, lastVisibleIndex: Int?): Int? {
+    if (totalItemsCount == 0 || lastVisibleIndex == null) return null
+    val itemsRemaining = totalItemsCount - 1 - lastVisibleIndex
+    return totalItemsCount.takeIf { itemsRemaining <= 3 }
+}
+
 @Composable
 private fun ClientsCard(
     clients: List<ClientItem>,
-    onLoadNextPage: () -> Unit,
+    onLoadNextPage: (Int) -> Unit,
     onClientClick: (ClientItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
-    val shouldLoadMore = remember {
+    val offset = remember(listState) {
         derivedStateOf {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            clients.isNotEmpty() && lastVisible >= clients.lastIndex - 3
+            val layout = listState.layoutInfo
+            nextPageOffset(layout.totalItemsCount, layout.visibleItemsInfo.lastOrNull()?.index)
         }
-    }
-    LaunchedEffect(shouldLoadMore.value) {
-        if (shouldLoadMore.value) onLoadNextPage()
+    }.value
+    LaunchedEffect(offset) {
+        if (offset != null) onLoadNextPage(offset)
     }
     LazyColumn(
         state = listState,

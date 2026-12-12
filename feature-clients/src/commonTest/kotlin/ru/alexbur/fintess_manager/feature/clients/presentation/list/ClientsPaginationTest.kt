@@ -1,0 +1,110 @@
+package ru.alexbur.fintess_manager.feature.clients.presentation.list
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import ru.alexbur.fintess_manager.common_presentation.error_handler.FitnessManagerErrorHandler
+import ru.alexbur.fintess_manager.common_presentation.mvi.ShowSnackBar
+import ru.alexbur.fintess_manager.feature.clients.domain.interactor.ClientsInteractor
+import ru.alexbur.fintess_manager.feature.clients.domain.models.Client
+import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientsPage
+import ru.alexbur.fintess_manager.feature.clients.domain.repository.ClientsRepository
+import ru.alexbur.fintess_manager.feature.clients.presentation.list.content.nextPageOffset
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ClientsPaginationTest {
+
+    @Test
+    fun `scrolling after an empty initial layout loads all 41 clients once`() = withClients { model, repository ->
+        fun scrollTo(lastVisibleIndex: Int?) {
+            val count = model.viewState.value.clients.size
+            nextPageOffset(count, lastVisibleIndex)?.let(model::loadNextPage)
+        }
+
+        scrollTo(null)
+        runCurrent()
+        scrollTo(15)
+        runCurrent()
+        assertEquals(listOf(0), repository.offsets)
+
+        scrollTo(16)
+        scrollTo(19)
+        assertTrue(model.viewState.value.isLoadingNextPage)
+        runCurrent()
+        model.loadNextPage(20) // Late event from the previous layout.
+        runCurrent()
+        assertEquals(listOf(0, 20), repository.offsets)
+
+        scrollTo(36)
+        runCurrent()
+        scrollTo(40)
+        runCurrent()
+        assertEquals(listOf(0, 20, 40), repository.offsets)
+        assertEquals((1..41).map { it.toString() }, model.viewState.value.clients.map { it.id })
+    }
+
+    @Test
+    fun `a failed page can be retried at the same offset without losing earlier rows`() =
+        withClients { model, repository ->
+            runCurrent()
+            repository.failNextRequest = true
+            model.loadNextPage(20)
+            runCurrent()
+            assertFalse(model.viewState.value.isLoadingNextPage)
+            assertEquals(20, model.viewState.value.clients.size)
+            assertEquals(listOf(0, 20), repository.offsets)
+
+            model.loadNextPage(20)
+            runCurrent()
+            assertEquals(listOf(0, 20, 20), repository.offsets)
+            assertEquals(40, model.viewState.value.clients.size)
+        }
+
+    @Test
+    fun `prefetch key changes when consecutive pages fit in the viewport`() {
+        assertNull(nextPageOffset(0, null))
+        assertNull(nextPageOffset(20, null))
+        assertEquals(20, nextPageOffset(20, 19))
+        assertEquals(40, nextPageOffset(40, 39))
+    }
+
+    private fun withClients(block: TestScope.(ClientsViewModel, FakeRepository) -> Unit) = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val repository = FakeRepository()
+            val errorHandler = object : FitnessManagerErrorHandler {
+                override fun handleError(error: Throwable) = ShowSnackBar("Ошибка загрузки")
+            }
+            block(ClientsViewModel(ClientsInteractor(repository), errorHandler), repository)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    private class FakeRepository : ClientsRepository {
+        val offsets = mutableListOf<Int>()
+        var failNextRequest = false
+
+        override suspend fun getClients(limit: Int, offset: Int): ClientsPage {
+            offsets.add(offset)
+            if (failNextRequest) {
+                failNextRequest = false
+                error("Page unavailable")
+            }
+            val clients = (offset + 1..minOf(offset + limit, 41)).map { id ->
+                Client(id.toString(), "Клиент $id", 1, null)
+            }
+            return ClientsPage(clients, total = 41)
+        }
+    }
+}

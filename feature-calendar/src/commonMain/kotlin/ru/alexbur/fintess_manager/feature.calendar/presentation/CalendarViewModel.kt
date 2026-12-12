@@ -2,6 +2,8 @@ package ru.alexbur.fintess_manager.feature.calendar.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -53,6 +55,7 @@ internal class CalendarViewModel(
     val viewEvent: EventFlow = _viewEvent
 
     private var allAppointments: List<Appointment>? = null
+    private var appointmentsJob: Job? = null
 
     init {
         loadAppointments()
@@ -87,17 +90,19 @@ internal class CalendarViewModel(
     }
 
     private fun loadAppointments() {
+        appointmentsJob?.cancel()
         val start = monday.toString()
         val end = monday.plus(6, DateTimeUnit.DAY).toString()
-        viewModelScope.launch {
-            interactor.getAppointments(startDate = start, endDate = end)
-                .onSuccess { appointments ->
-                    allAppointments = appointments
-                    updateStateForDay(_viewState.value.selectedDayNumber)
-                }.onFailure { error ->
-                    _viewState.value = _viewState.value.copy(isLoading = false, isError = true)
-                    _viewEvent.send(errorHandler.handleError(error))
-                }
+        appointmentsJob = viewModelScope.launch {
+            val result = interactor.getAppointments(startDate = start, endDate = end)
+            ensureActive()
+            result.onSuccess { appointments ->
+                allAppointments = appointments
+                updateStateForDay(_viewState.value.selectedDayNumber)
+            }.onFailure { error ->
+                _viewState.value = _viewState.value.copy(isLoading = false, isError = true)
+                _viewEvent.send(errorHandler.handleError(error))
+            }
         }
     }
 

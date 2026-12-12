@@ -23,8 +23,6 @@ internal class ClientsViewModel(
 ) : ViewModel() {
 
     private val limit = 20
-    private var offset = 0
-    private var hasMorePages = true
 
     private val _viewState = MutableStateFlow(
         ClientsViewState(
@@ -43,16 +41,14 @@ internal class ClientsViewModel(
     }
 
     fun retry() {
-        offset = 0
-        hasMorePages = true
-        _viewState.update { it.copy(isLoading = true, isError = false) }
-        loadClients()
+        if (_viewState.value.isError) loadClients()
     }
 
-    fun loadNextPage() {
-        if (!hasMorePages || _viewState.value.isLoadingNextPage || _viewState.value.isLoading) return
-        offset += limit
-        loadClients(isNextPage = true)
+    fun loadNextPage(offset: Int) {
+        val state = _viewState.value
+        if (state.isLoading || state.isLoadingNextPage || state.isError) return
+        if (offset != state.clients.size || offset >= state.clientCount) return
+        loadClients(offset)
     }
 
     fun onClientClicked(client: ClientItem) {
@@ -63,15 +59,15 @@ internal class ClientsViewModel(
         }
     }
 
-    private fun loadClients(isNextPage: Boolean = false) {
+    private fun loadClients(offset: Int = 0) {
+        val isNextPage = offset > 0
+        _viewState.update {
+            if (isNextPage) it.copy(isLoadingNextPage = true)
+            else it.copy(isLoading = true, isError = false)
+        }
         viewModelScope.launch {
-            _viewState.update {
-                if (isNextPage) it.copy(isLoadingNextPage = true)
-                else it.copy(isLoading = true)
-            }
             interactor.getClients(limit = limit, offset = offset)
                 .onSuccess { page: ClientsPage ->
-                    hasMorePages = page.clients.size == limit
                     val newItems = page.clients.map { client ->
                         client.toClientItem()
                     }
@@ -86,7 +82,6 @@ internal class ClientsViewModel(
                 }
                 .onFailure { error: Throwable ->
                     if (isNextPage) {
-                        offset -= limit
                         _viewState.update { it.copy(isLoadingNextPage = false) }
                         _viewEvent.send(errorHandler.handleError(error))
                     } else {

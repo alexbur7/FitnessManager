@@ -6,18 +6,21 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.Button
 import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.Text
@@ -66,49 +69,48 @@ internal fun ClientTrainingsScreenContent(
     onAction: (ClientTrainingsAction) -> Unit,
     onBackClick: () -> Unit,
 ) {
-    // BaseScreen переиспользуется только как Box-контейнер (isLoading/toolbarState не передаются —
-    // обе загрузки локализованы в своих секциях, см. plan.md § UI). Material TopAppBar не
-    // используется — проект хендроллит header-composables, свой тёмный header ниже.
     BaseScreen(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(AppColors.BgScreen),
+        modifier = Modifier.fillMaxSize().background(AppColors.BgScreen),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 20.dp),
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 24.dp),
         ) {
-            Spacer(modifier = Modifier.height(20.dp))
-            ClientTrainingsHeader(onBackClick = onBackClick)
-            Spacer(modifier = Modifier.height(24.dp))
-            ClientHeaderRow(state = state)
-            Spacer(modifier = Modifier.height(20.dp))
-            if (state.isDetailError) {
-                DetailErrorBlock(onRetry = { onAction(ClientTrainingsAction.Retry) })
-            } else {
-                RemainingWorkoutsCard(state = state)
-                Spacer(modifier = Modifier.height(16.dp))
-                StatsRow(state = state)
+            item(key = "header") {
+                ClientTrainingsHeader(onBackClick = onBackClick)
             }
-            Spacer(modifier = Modifier.height(24.dp))
-            WeekDaySelector(
-                days = state.days,
-                selectedDayNumber = state.selectedDayNumber,
-                onDaySelected = { dayNumber -> onAction(ClientTrainingsAction.DaySelected(dayNumber)) },
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-            SectionHeader(title = state.sectionTitle)
-            Spacer(modifier = Modifier.height(16.dp))
-            TrainingsSection(
-                state = state,
-                onRetryTrainings = { onAction(ClientTrainingsAction.RetryTrainings) },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            )
-            Spacer(modifier = Modifier.height(24.dp))
+            item(key = "profile") {
+                Spacer(modifier = Modifier.height(24.dp))
+                when {
+                    state.isDetailLoading -> LoadingIndicator()
+                    state.isDetailError -> DetailErrorBlock(onRetry = { onAction(ClientTrainingsAction.Retry) })
+                    else -> {
+                        ClientHeaderRow(state = state)
+                        Spacer(modifier = Modifier.height(20.dp))
+                        RemainingWorkoutsCard(state = state)
+                        Spacer(modifier = Modifier.height(16.dp))
+                        StatsRow(state = state)
+                    }
+                }
+            }
+            item(key = "week") {
+                Spacer(modifier = Modifier.height(24.dp))
+                WeekDaySelector(
+                    days = state.days,
+                    selectedDayNumber = state.selectedDayNumber,
+                    onDaySelected = { onAction(ClientTrainingsAction.DaySelected(it)) },
+                )
+                Spacer(modifier = Modifier.height(24.dp))
+            }
+            trainingsSection(state, onRetry = { onAction(ClientTrainingsAction.RetryTrainings) })
         }
+    }
+}
+
+@Composable
+private fun LoadingIndicator() {
+    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(modifier = Modifier.size(28.dp))
     }
 }
 
@@ -155,22 +157,12 @@ private fun ClientHeaderRow(state: ClientTrainingsViewState) {
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
             )
-            // Фиксированный слот высоты под "Клиент — с {дата}" — рендерится только когда
-            // clientSinceText непусто (иначе обрубленный текст "Клиент — с " на loading/error), но
-            // слот зарезервирован заранее, чтобы приход ответа не сдвигал остальной layout
-            // (plan.md § UI, non-blocking polish note).
-            Box(
-                modifier = Modifier.height(18.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (state.clientSinceText.isNotBlank()) {
-                    Text(
-                        text = "Клиент — с ${state.clientSinceText}",
-                        color = AppColors.TextSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Normal,
-                    )
-                }
+            if (state.clientSinceText.isNotBlank()) {
+                Text(
+                    text = "Клиент — с ${state.clientSinceText}",
+                    color = AppColors.TextSecondary,
+                    fontSize = 12.sp,
+                )
             }
         }
     }
@@ -341,7 +333,7 @@ private fun TrainingDayCell(day: TrainingDay, isSelected: Boolean, onClick: () -
     Box(
         modifier = Modifier
             .width(43.dp)
-            .height(62.dp)
+            .heightIn(min = 62.dp)
             .clip(shape)
             .then(
                 if (isSelected) {
@@ -384,50 +376,46 @@ private fun SectionHeader(title: String) {
     )
 }
 
-@Composable
-private fun TrainingsSection(
+private fun LazyListScope.trainingsSection(
     state: ClientTrainingsViewState,
-    onRetryTrainings: () -> Unit,
-    modifier: Modifier = Modifier,
+    onRetry: () -> Unit,
 ) {
-    // Три взаимоисключающих состояния — явно, не как решение на месте (см. plan.md § UI).
     when {
-        state.isTrainingsLoading -> {
-            Box(modifier = modifier, contentAlignment = Alignment.TopCenter) {
-                CircularProgressIndicator(modifier = Modifier.size(28.dp))
-            }
-        }
-
-        state.isTrainingsError -> {
-            Box(modifier = modifier, contentAlignment = Alignment.TopCenter) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "Не удалось загрузить тренировки",
-                        color = AppColors.TextPrimary,
-                        fontSize = 14.sp,
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Button(onClick = onRetryTrainings) {
-                        Text(text = "Повторить")
-                    }
+        state.isTrainingsLoading -> item { LoadingIndicator() }
+        state.isTrainingsError -> item {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = "Не удалось загрузить тренировки",
+                    color = AppColors.TextPrimary,
+                    fontSize = 14.sp,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(onClick = onRetry) {
+                    Text(text = "Повторить")
                 }
             }
         }
-
-        state.trainings.isEmpty() -> {
-            Box(modifier = modifier, contentAlignment = Alignment.TopCenter) {
-                Text(
-                    text = "Тренировок нет",
-                    color = AppColors.TextSecondary,
-                    fontSize = 14.sp,
-                )
-            }
-        }
-
         else -> {
-            Column(modifier = modifier.verticalScroll(rememberScrollState())) {
-                state.trainings.forEach { training ->
-                    TrainingCard(training = training)
+            item(key = "section-title") {
+                SectionHeader(title = state.sectionTitle)
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+            if (state.trainings.isEmpty()) {
+                item {
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "Тренировок нет",
+                            color = AppColors.TextSecondary,
+                            fontSize = 14.sp,
+                        )
+                    }
+                }
+            } else {
+                items(state.trainings, key = { it.id }) { training ->
+                    TrainingCard(training)
                     Spacer(modifier = Modifier.height(12.dp))
                 }
             }
@@ -441,19 +429,19 @@ private fun TrainingCard(training: ClientTrainingItem) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(68.dp)
+            .heightIn(min = 68.dp)
             .clip(shape)
             .background(color = AppColors.BgCard)
             .border(width = 1.dp, color = AppColors.BgCardBorder, shape = shape)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = training.timeRange,
                     color = AppColors.TextPrimary,

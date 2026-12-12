@@ -49,6 +49,11 @@ kotlin {
             implementation(project(":navigation"))
             implementation(project(":common-presentation"))
         }
+
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutines.test)
+        }
     }
 }
 

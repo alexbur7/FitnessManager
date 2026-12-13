@@ -1,6 +1,8 @@
 package ru.alexbur.fintess_manager.presentation.factory
 
 import androidx.navigation.NavGraphBuilder
+import ru.alexbur.fintess_manager.presentation.account.RoleRoute
+import ru.alexbur.fintess_manager.presentation.account.RoleScreenFactory
 import ru.alexbur.fintess_manager.feature.login.presentation.navigation.LoginRoute
 import ru.alexbur.fintess_manager.feature.login.presentation.navigation.LoginScreenFactory
 import ru.alexbur.fintess_manager.navigation.Navigator
@@ -13,6 +15,7 @@ class AppComposeScreenFactory(
 
     fun create(navigator: Navigator) = with(builder) {
         create<LoginRoute>(navigator, LoginScreenFactory(MainRoute))
+        create<RoleRoute>(navigator, RoleScreenFactory())
         create<MainRoute>(navigator, MainScreenFactory())
     }
 }

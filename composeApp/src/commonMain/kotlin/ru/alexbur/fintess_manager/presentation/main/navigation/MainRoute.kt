@@ -16,6 +16,6 @@ internal class MainScreenFactory : ScreenFactory<MainRoute> {
     @NonRestartableComposable
     @Composable
     override fun create(navigator: Navigator, route: MainRoute) {
-        MainScreen(navigator)
+        MainScreen()
     }
 }

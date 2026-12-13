@@ -35,49 +35,91 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
 import ru.alexbur.fintess_manager.feature.calendar.presentation.CalendarRoute
 import ru.alexbur.fintess_manager.feature.clients.presentation.list.ClientsRoute
-import ru.alexbur.fintess_manager.navigation.Navigator
 import ru.alexbur.fintess_manager.presentation.factory.CalendarComposeScreenFactory
 import ru.alexbur.fintess_manager.presentation.factory.ClientsComposeScreenFactory
 import ru.alexbur.fintess_manager.presentation.rememberNavigator
 import ru.alexbur.fintess_manager.uikit.AppColors
-import kotlin.reflect.KClass
+
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.compose.currentBackStackEntryAsState
+import org.koin.compose.viewmodel.koinViewModel
+import ru.alexbur.fintess_manager.common_presentation.local.ActiveRole
+import ru.alexbur.fintess_manager.data.local.today
+import ru.alexbur.fintess_manager.feature.calendar.presentation.CreateWorkoutRoute
+import ru.alexbur.fintess_manager.feature.clients.presentation.detail.ClientTrainingsRoute
+import ru.alexbur.fintess_manager.feature.clients.presentation.trainers.*
+import ru.alexbur.fintess_manager.feature.progress.presentation.*
+import ru.alexbur.fintess_manager.presentation.account.ProfileRoute
+import ru.alexbur.fintess_manager.presentation.account.ProfileScreenFactory
+import ru.alexbur.fintess_manager.presentation.app.AppViewModel
+import ru.alexbur.fintess_manager.presentation.factory.create
 
 @Composable
-internal fun MainScreen(
-    navigator: Navigator,
-    modifier: Modifier = Modifier,
-) {
-    var currentTab by rememberSaveable { mutableStateOf(BottomNavTab.Schedule) }
+internal fun MainScreen(viewModel: AppViewModel = koinViewModel()) {
+    val role by viewModel.role.collectAsStateWithLifecycle()
+    role?.let { active -> key(active) { RoleTabs(active) } }
+}
 
-    Scaffold(
-        modifier = modifier,
-        backgroundColor = AppColors.BgScreen,
-        bottomBar = {
-            MainBottomNavBar(
-                currentTab = currentTab,
-                onTabSelected = { currentTab = it },
-            )
-        },
-    ) { paddingValues ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
-        ) {
-            ActiveTabContent(currentTab) { tab ->
+@Composable
+private fun RoleTabs(role: ActiveRole) {
+    var currentTab by rememberSaveable { mutableStateOf(BottomNavTab.Schedule) }
+    var createWorkout by rememberSaveable { mutableStateOf(false) }
+    ActiveTabContent(currentTab) { tab ->
+        val controller = rememberNavController()
+        val entry by controller.currentBackStackEntryAsState()
+        val destination = entry?.destination
+        val fullScreen = destination != null && (destination.hasRoute<CreateWorkoutRoute>() ||
+            destination.hasRoute<WeightChartRoute>() || destination.hasRoute<ClientTrainingsRoute>())
+        val start = when (tab) {
+            BottomNavTab.Schedule, BottomNavTab.Workouts -> CalendarRoute::class
+            BottomNavTab.Clients -> ClientsRoute::class
+            BottomNavTab.Trainers -> TrainersRoute::class
+            BottomNavTab.Progress -> ProgressRoute::class
+            BottomNavTab.Profile -> ProfileRoute::class
+        }
+        Scaffold(
+            backgroundColor = AppColors.BgScreen,
+            bottomBar = {
+                if (!fullScreen) MainBottomNavBar(
+                    tabs = BottomNavTab.forRole(role),
+                    currentTab = tab,
+                    onTabSelected = { selected ->
+                        if (selected == BottomNavTab.Workouts) {
+                            currentTab = BottomNavTab.Schedule
+                            createWorkout = true
+                        } else currentTab = selected
+                    },
+                )
+            },
+        ) { padding ->
+            val navigator = rememberNavigator(controller)
+            NavHost(controller, startDestination = start, modifier = Modifier.padding(padding)) {
                 when (tab) {
-                    BottomNavTab.Schedule -> TabContent(CalendarRoute::class) {
-                        CalendarComposeScreenFactory(this).create(it)
+                    BottomNavTab.Schedule, BottomNavTab.Workouts -> CalendarComposeScreenFactory(this).create(navigator)
+                    BottomNavTab.Clients -> ClientsComposeScreenFactory(this).create(navigator)
+                    BottomNavTab.Trainers -> {
+                        create<TrainersRoute>(navigator, TrainersScreenFactory())
+                        create<TrainerDetailRoute>(navigator, TrainerDetailScreenFactory())
                     }
-                    BottomNavTab.Clients -> TabContent(ClientsRoute::class) {
-                        ClientsComposeScreenFactory(this).create(it)
+                    BottomNavTab.Progress -> {
+                        create<ProgressRoute>(navigator, ProgressScreenFactory())
+                        create<WeightChartRoute>(navigator, WeightChartScreenFactory())
                     }
-                    BottomNavTab.Workouts, BottomNavTab.Profile -> Unit
+                    BottomNavTab.Profile -> create<ProfileRoute>(navigator, ProfileScreenFactory())
+                }
+            }
+            // The trainer menu offers the same action as the schedule's add button.
+            LaunchedEffect(tab, createWorkout) {
+                if (tab == BottomNavTab.Schedule && createWorkout) {
+                    createWorkout = false
+                    controller.navigate(CreateWorkoutRoute(today().toString())) { launchSingleTop = true }
                 }
             }
         }
@@ -97,19 +139,8 @@ internal fun ActiveTabContent(
 }
 
 @Composable
-private fun TabContent(
-    startDestination: KClass<*>,
-    builder: NavGraphBuilder.(Navigator) -> Unit,
-) {
-    val navController = rememberNavController()
-    val navigator = rememberNavigator(navController)
-    NavHost(navController = navController, startDestination = startDestination) {
-        builder(navigator)
-    }
-}
-
-@Composable
 private fun MainBottomNavBar(
+    tabs: List<BottomNavTab>,
     currentTab: BottomNavTab,
     onTabSelected: (BottomNavTab) -> Unit,
     modifier: Modifier = Modifier,
@@ -129,7 +160,7 @@ private fun MainBottomNavBar(
             },
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
-            BottomNavTab.entries.forEach { tab ->
+            tabs.forEach { tab ->
                 TabItem(
                     tab = tab,
                     isSelected = tab == currentTab,

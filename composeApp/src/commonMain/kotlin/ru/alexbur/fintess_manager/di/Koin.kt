@@ -1,6 +1,7 @@
 package ru.alexbur.fintess_manager.di
 
 import org.koin.core.context.startKoin
+import ru.alexbur.fintess_manager.feature.progress.di.progressModule
 import org.koin.dsl.KoinAppDeclaration
 import ru.alexbur.fintess_manager.common_presentation.di.presentationModule
 import ru.alexbur.fintess_manager.core.di.baseModule
@@ -15,6 +16,7 @@ fun initKoin(appDeclaration: KoinAppDeclaration = {}) = startKoin {
         loginModule,
         calendarModule,
         clientsModule,
+        progressModule,
         appModule,
     )
     appDeclaration()

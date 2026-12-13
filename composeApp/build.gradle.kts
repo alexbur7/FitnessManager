@@ -50,6 +50,10 @@ kotlin {
             implementation(libs.koin.compose.viewmodel)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.core)
+            implementation(libs.kotlinx.serialization.json)
+            implementation(libs.kotlinx.datetime)
+            implementation(libs.multiplatform.settings)
+            implementation(libs.multiplatform.settings.no.arg)
             implementation(libs.lifecycle.viewmodel.compose)
 
             // Network
@@ -68,6 +72,7 @@ kotlin {
             implementation(project(":feature-login"))
             implementation(project(":feature-calendar"))
             implementation(project(":feature-clients"))
+            implementation(project(":feature-progress"))
         }
 
         commonTest.dependencies {

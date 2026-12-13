@@ -3,24 +3,22 @@ package ru.alexbur.fintess_manager.feature.progress.di
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
+import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.factoryOf
-import org.koin.dsl.module
-import ru.alexbur.fintess_manager.common_presentation.local.CurrentWeight
 import org.koin.core.module.dsl.viewModel
-import ru.alexbur.fintess_manager.feature.progress.data.LocalProgressRepository
-import ru.alexbur.fintess_manager.feature.progress.data.SettingsProgressStore
+import org.koin.core.qualifier.named
+import org.koin.dsl.module
+import ru.alexbur.fintess_manager.feature.progress.data.ProgressApi
+import ru.alexbur.fintess_manager.feature.progress.data.ProgressMapper
+import ru.alexbur.fintess_manager.feature.progress.data.ProgressRepositoryImpl
 import ru.alexbur.fintess_manager.feature.progress.domain.ProgressInteractor
 import ru.alexbur.fintess_manager.feature.progress.domain.ProgressRepository
 import ru.alexbur.fintess_manager.feature.progress.presentation.ProgressViewModel
 
-private fun today() = Clock.System.todayIn(TimeZone.currentSystemDefault())
-
 val progressModule = module {
-    single<ProgressRepository> { LocalProgressRepository(get(), SettingsProgressStore(), ::today) }
-    single<CurrentWeight> {
-        val repository = get<ProgressRepository>()
-        CurrentWeight { repository.load().current?.div(10.0) }
-    }
+    single { ProgressApi(get(named("fitness"))) }
+    factoryOf(::ProgressMapper)
+    factoryOf(::ProgressRepositoryImpl) { bind<ProgressRepository>() }
     factoryOf(::ProgressInteractor)
-    viewModel { ProgressViewModel(get(), get(), ::today) }
+    viewModel { ProgressViewModel(get(), get()) { Clock.System.todayIn(TimeZone.currentSystemDefault()) } }
 }

@@ -21,7 +21,8 @@ import ru.alexbur.fintess_manager.navigation.ScreenFactory
 @Composable
 internal fun ClientsScreen(
     navigator: Navigator,
-    viewModel: ClientsViewModel = koinViewModel(),
+    viewModel: DirectoryViewModel,
+    trainers: Boolean = false,
     invitation: InvitationViewModel = koinViewModel(),
 ) {
     val state by viewModel.viewState.collectAsStateWithLifecycle()
@@ -44,9 +45,10 @@ internal fun ClientsScreen(
         onRetry = viewModel::retry,
         onClientClick = viewModel::onClientClicked,
         onSearch = viewModel::search,
-        onInvite = invitation::showInvite,
+        trainers = trainers,
+        onInvite = if (trainers) invitation::showConnect else invitation::showInvite,
     )
-    InvitationSheet(invitation)
+    InvitationSheet(invitation, onConnected = viewModel::resetFilterAndReload)
 }
 
 @Serializable
@@ -57,6 +59,6 @@ class ClientsScreenFactory : ScreenFactory<ClientsRoute> {
     @NonRestartableComposable
     @Composable
     override fun create(navigator: Navigator, route: ClientsRoute) {
-        ClientsScreen(navigator)
+        ClientsScreen(navigator, koinViewModel<ClientsViewModel>())
     }
 }

@@ -66,15 +66,19 @@ internal class ClientTrainingsViewModel(
     private var detailJob: Job? = null
     private var trainingsJob: Job? = null
 
+    private var resumedOnce = false
+
     init {
-        viewModelScope.launch {
-            interactor.observeChanges(relationshipId).collect {
-                loadClientDetail()
-                loadTrainings(_viewState.value.selectedDayNumber)
-            }
-        }
         loadClientDetail()
         loadTrainings(today.dayOfMonth)
+    }
+
+    fun onResumed() {
+        if (resumedOnce) {
+            loadClientDetail()
+            loadTrainings(_viewState.value.selectedDayNumber)
+        }
+        resumedOnce = true
     }
 
     fun obtainAction(action: ClientTrainingsAction) {
@@ -89,7 +93,7 @@ internal class ClientTrainingsViewModel(
         _viewState.update { it.copy(isDetailLoading = true, isDetailError = false) }
         detailJob?.cancel()
         detailJob = viewModelScope.launch {
-            val result = interactor.getClientDetail(relationshipId)
+            val result = interactor.getDetail(relationshipId)
             ensureActive()
             result
                 .onSuccess { detail ->
@@ -136,7 +140,7 @@ internal class ClientTrainingsViewModel(
             )
         }
         trainingsJob = viewModelScope.launch {
-            val result = interactor.getClientTrainings(relationshipId, day.date.toString())
+            val result = interactor.getTrainings(relationshipId, day.date.toString())
             ensureActive()
             result
                 .onSuccess { trainings ->

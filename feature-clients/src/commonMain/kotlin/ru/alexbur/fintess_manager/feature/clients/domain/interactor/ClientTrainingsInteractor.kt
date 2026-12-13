@@ -6,13 +6,11 @@ import ru.alexbur.fintess_manager.feature.clients.domain.repository.ClientTraini
 internal class ClientTrainingsInteractor(
     private val repository: ClientTrainingsRepository,
 ) {
-    fun observeChanges(relationshipId: String) = repository.observeChanges(relationshipId)
-
-    suspend fun getClientDetail(relationshipId: String) = safeRunCatching {
-        repository.getClientDetail(relationshipId)
+    suspend fun getDetail(relationshipId: String) = safeRunCatching {
+        repository.getDetail(relationshipId)
     }
 
-    suspend fun getClientTrainings(relationshipId: String, date: String) = safeRunCatching {
-        repository.getClientTrainings(relationshipId, date)
+    suspend fun getTrainings(relationshipId: String, date: String) = safeRunCatching {
+        repository.getTrainings(relationshipId, date)
     }
 }

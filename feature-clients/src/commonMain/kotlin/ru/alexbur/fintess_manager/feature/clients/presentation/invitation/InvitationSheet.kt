@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,7 +77,7 @@ internal fun InvitationSheet(viewModel: InvitationViewModel, onConnected: () -> 
                 }
                 when (val sheet = state) {
                     InvitationState.Hidden -> Unit
-                    is InvitationState.Invite -> InviteContent(sheet, viewModel::renew)
+                    is InvitationState.Invite -> InviteContent(sheet, viewModel::renew, viewModel::retryInvite)
                     is InvitationState.Connect -> ConnectContent(sheet, viewModel::edit, viewModel::confirm)
                 }
             }
@@ -85,7 +86,11 @@ internal fun InvitationSheet(viewModel: InvitationViewModel, onConnected: () -> 
 }
 
 @Composable
-private fun ColumnScope.InviteContent(state: InvitationState.Invite, renew: () -> Unit) {
+private fun ColumnScope.InviteContent(
+    state: InvitationState.Invite,
+    renew: () -> Unit,
+    retry: () -> Unit,
+) {
     val share = rememberShareCode()
     val clipboard = LocalClipboardManager.current
     val snackbar = LocalSnackbar.current
@@ -93,6 +98,22 @@ private fun ColumnScope.InviteContent(state: InvitationState.Invite, renew: () -
     Spacer(Modifier.height(6.dp))
     Text("Поделитесь кодом приглашения", color = AppColors.TextSecondary, fontSize = 13.sp)
     Spacer(Modifier.height(16.dp))
+    if (state.loading) {
+        CircularProgressIndicator(color = AppColors.Purple)
+        return
+    }
+    if (state.error != null) {
+        Text(state.error, color = AppColors.GradientRedOrangeStart)
+        Spacer(Modifier.height(16.dp))
+        PrimaryButton("Повторить", onClick = retry)
+        return
+    }
+    if (state.code == null) {
+        Text("Код ещё не создан", color = AppColors.TextSecondary)
+        Spacer(Modifier.height(16.dp))
+        PrimaryButton("Сгенерировать код", onClick = renew)
+        return
+    }
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
             .background(AppColors.BgDayCell).border(1.dp, AppColors.Purple, RoundedCornerShape(18.dp))
@@ -137,6 +158,7 @@ private fun ColumnScope.ConnectContent(
     val shape = RoundedCornerShape(16.dp)
     BasicTextField(
         value = state.input,
+        enabled = !state.confirming,
         onValueChange = onInput,
         singleLine = true,
         cursorBrush = SolidColor(AppColors.Purple),
@@ -146,6 +168,7 @@ private fun ColumnScope.ConnectContent(
             .padding(horizontal = 24.dp, vertical = 14.dp),
     )
     Spacer(Modifier.height(16.dp))
+    if (state.searching) CircularProgressIndicator(color = AppColors.Purple)
     if (state.trainer != null) {
         Row(
             Modifier.fillMaxWidth().background(AppColors.BgCard, shape)
@@ -153,16 +176,23 @@ private fun ColumnScope.ConnectContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ClientAvatar(computeInitials(state.trainer), computeAvatarGradient(state.input))
-            Text(state.trainer, Modifier.weight(1f).padding(horizontal = 12.dp),
-                color = AppColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(state.trainer, color = AppColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(state.description, color = AppColors.TextSecondary, fontSize = 11.sp)
+            }
             Text("Найден", Modifier.background(AppColors.Green.copy(alpha = 0.1f), shape).padding(6.dp),
                 color = AppColors.Green, fontSize = 11.sp)
         }
-    } else if (state.error != null) {
+    }
+    if (state.error != null) {
         Text(state.error, color = AppColors.GradientRedOrangeStart, fontSize = 14.sp)
     }
     Spacer(Modifier.height(18.dp))
-    PrimaryButton("Подключиться", enabled = state.trainer != null, onClick = onConfirm)
+    when {
+        state.confirming -> CircularProgressIndicator(color = AppColors.Purple)
+        state.error != null && state.trainer == null -> PrimaryButton("Повторить") { onInput(state.input) }
+        else -> PrimaryButton("Подключиться", enabled = state.trainer != null, onClick = onConfirm)
+    }
     Spacer(Modifier.height(106.dp))
 }
 

@@ -19,7 +19,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Button
 import androidx.compose.material.CircularProgressIndicator
@@ -77,7 +78,7 @@ internal fun ClientTrainingsScreenContent(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 24.dp),
         ) {
             item(key = "header") {
-                ClientTrainingsHeader(onBackClick = onBackClick)
+                ClientTrainingsHeader(if (state.trainerProfile) "Мой тренер" else "Тренировки клиента", onBackClick)
             }
             item(key = "profile") {
                 Spacer(modifier = Modifier.height(24.dp))
@@ -115,14 +116,15 @@ private fun LoadingIndicator() {
 }
 
 @Composable
-private fun ClientTrainingsHeader(onBackClick: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun ClientTrainingsHeader(title: String, onBackClick: () -> Unit) {
+    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
                 // 48dp — минимальный рекомендованный touch target (не 40dp), визуальный круг может
                 // быть меньше, см. plan.md § UI.
                 .size(48.dp)
-                .clip(CircleShape)
+                .align(Alignment.CenterStart)
+                .clip(RoundedCornerShape(12.dp))
                 .background(AppColors.BgDayCell)
                 .clickable(role = Role.Button, onClick = onBackClick)
                 .semantics { contentDescription = "Назад" },
@@ -135,11 +137,11 @@ private fun ClientTrainingsHeader(onBackClick: () -> Unit) {
                 fontWeight = FontWeight.Bold,
             )
         }
-        Spacer(modifier = Modifier.width(12.dp))
         Text(
-            text = "Тренировки клиента",
+            text = title,
+            modifier = Modifier.padding(horizontal = 52.dp),
             color = AppColors.TextPrimary,
-            fontSize = 20.sp,
+            fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
         )
     }
@@ -159,7 +161,7 @@ private fun ClientHeaderRow(state: ClientTrainingsViewState) {
             )
             if (state.clientSinceText.isNotBlank()) {
                 Text(
-                    text = "Клиент — с ${state.clientSinceText}",
+                    text = (if (state.trainerProfile) "Тренер" else "Клиент") + " — с ${state.clientSinceText}",
                     color = AppColors.TextSecondary,
                     fontSize = 12.sp,
                 )
@@ -274,9 +276,14 @@ private fun StatsRow(state: ClientTrainingsViewState) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        StatCard(label = "Вес", value = "${state.weightText} кг", modifier = Modifier.weight(1f))
-        StatCard(label = "Рост", value = "${state.heightText} см", modifier = Modifier.weight(1f))
-        StatCard(label = "Возраст", value = state.ageText, modifier = Modifier.weight(1f))
+        if (state.trainerProfile) {
+            StatCard(label = "Вместе", value = state.togetherText, modifier = Modifier.weight(1f))
+            StatCard(label = "Всего", value = state.totalText, modifier = Modifier.weight(1f))
+        } else {
+            StatCard(label = "Вес", value = "${state.weightText} кг", modifier = Modifier.weight(1f))
+            StatCard(label = "Рост", value = "${state.heightText} см", modifier = Modifier.weight(1f))
+            StatCard(label = "Возраст", value = state.ageText, modifier = Modifier.weight(1f))
+        }
     }
 }
 
@@ -289,20 +296,10 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
             .padding(vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = value,
-                color = AppColors.TextPrimary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-            )
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+            Text(text = label, color = AppColors.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = label,
-                color = AppColors.TextSecondary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Normal,
-            )
+            Text(text = value, color = AppColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -314,11 +311,12 @@ private fun WeekDaySelector(
     onDaySelected: (Int) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         days.forEach { day ->
             TrainingDayCell(
+                modifier = Modifier.weight(1f),
                 day = day,
                 isSelected = day.number == selectedDayNumber,
                 onClick = { onDaySelected(day.number) },
@@ -328,11 +326,10 @@ private fun WeekDaySelector(
 }
 
 @Composable
-private fun TrainingDayCell(day: TrainingDay, isSelected: Boolean, onClick: () -> Unit) {
+private fun TrainingDayCell(day: TrainingDay, isSelected: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val shape = RoundedCornerShape(14.dp)
     Box(
-        modifier = Modifier
-            .width(43.dp)
+        modifier = modifier
             .heightIn(min = 62.dp)
             .clip(shape)
             .then(
@@ -342,7 +339,7 @@ private fun TrainingDayCell(day: TrainingDay, isSelected: Boolean, onClick: () -
                     Modifier.background(color = AppColors.BgDayCell)
                 },
             )
-            .clickable(role = Role.Button, onClick = onClick)
+            .selectable(selected = isSelected, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = "${day.name}, ${day.number}, выбрать день" },
         contentAlignment = Alignment.Center,
     ) {

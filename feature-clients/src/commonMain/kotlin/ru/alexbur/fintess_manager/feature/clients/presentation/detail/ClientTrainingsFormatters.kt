@@ -1,6 +1,7 @@
 package ru.alexbur.fintess_manager.feature.clients.presentation.detail
 
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.periodUntil
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -33,3 +34,24 @@ internal fun buildSectionTitle(count: Int, isToday: Boolean, dayName: String): S
 
 internal fun computeInitials(name: String): String =
     name.split(" ").take(2).mapNotNull { it.firstOrNull()?.uppercaseChar() }.joinToString("")
+
+internal fun countText(count: Int, one: String, few: String, many: String): String {
+    val word = when {
+        count % 100 in 11..14 -> many
+        count % 10 == 1 -> one
+        count % 10 in 2..4 -> few
+        else -> many
+    }
+    return "$count $word"
+}
+
+internal fun formatTogether(start: LocalDate, today: LocalDate): String {
+    val period = minOf(start, today).periodUntil(today)
+    return when {
+        period.years > 0 -> countText(period.years, "год", "года", "лет")
+        period.months > 0 -> countText(period.months, "месяц", "месяца", "месяцев")
+        else -> countText(period.days + 1, "день", "дня", "дней")
+    }
+}
+
+internal fun workoutCount(count: Int) = countText(count, "тренировка", "тренировки", "тренировок")

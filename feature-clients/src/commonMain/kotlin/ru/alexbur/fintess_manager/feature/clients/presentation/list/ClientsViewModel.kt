@@ -2,6 +2,8 @@ package ru.alexbur.fintess_manager.feature.clients.presentation.list
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,7 +39,16 @@ internal class ClientsViewModel(
     private val _viewEvent = MutableEventFlow()
     val viewEvent: EventFlow = _viewEvent
 
+    private var request: Job? = null
+
     init {
+        viewModelScope.launch { interactor.changes.collect { loadClients() } }
+        loadClients()
+    }
+
+    fun search(query: String) {
+        if (_viewState.value.query == query) return
+        _viewState.update { it.copy(query = query, clients = emptyList(), clientCount = 0) }
         loadClients()
     }
 
@@ -71,11 +82,15 @@ internal class ClientsViewModel(
     private fun loadClients(offset: Int = 0) {
         val isNextPage = offset > 0
         _viewState.update {
-            if (isNextPage) it.copy(isLoadingNextPage = true)
-            else it.copy(isLoading = true, isError = false)
+            if (isNextPage) it.copy(isLoadingNextPage = true, nextPageFailed = false)
+            else it.copy(isLoading = true, isError = false, isLoadingNextPage = false, nextPageFailed = false)
         }
-        viewModelScope.launch {
-            interactor.getClients(limit = limit, offset = offset)
+        request?.cancel()
+        val query = _viewState.value.query.trim()
+        request = viewModelScope.launch {
+            val result = interactor.getClients(limit = limit, offset = offset, query = query)
+            ensureActive()
+            result
                 .onSuccess { page: ClientsPage ->
                     val newItems = page.clients.map { client ->
                         client.toClientItem()
@@ -91,7 +106,7 @@ internal class ClientsViewModel(
                 }
                 .onFailure { error: Throwable ->
                     if (isNextPage) {
-                        _viewState.update { it.copy(isLoadingNextPage = false) }
+                        _viewState.update { it.copy(isLoadingNextPage = false, nextPageFailed = true) }
                         _viewEvent.send(errorHandler.handleError(error))
                     } else {
                         _viewState.update { it.copy(isLoading = false, isError = true) }

@@ -8,6 +8,8 @@ import ru.alexbur.fintess_manager.common_presentation.mvi.ViewState
 internal data class ClientsViewState(
     val clients: List<ClientItem>,
     val clientCount: Int,
+    val query: String = "",
+    val nextPageFailed: Boolean = false,
     val isLoading: Boolean = false,
     val isLoadingNextPage: Boolean = false,
     val isError: Boolean = false,

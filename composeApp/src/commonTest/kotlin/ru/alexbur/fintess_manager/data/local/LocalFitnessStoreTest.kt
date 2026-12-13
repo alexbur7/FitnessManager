@@ -75,6 +75,27 @@ class LocalFitnessStoreTest {
     }
 
     @Test
+    fun connectedProfilesAndBusySlotsAreSharedByBothRoles() {
+        val store = store()
+        store.selectRole(ActiveRole.Client)
+        store.connect(store.invitation.value.code)
+        val pair = store.clients.value.last().relationshipId
+        store.selectRole(ActiveRole.Trainer)
+        assertFailsWith<IllegalArgumentException> {
+            store.createWorkouts(pair, listOf(day.toString()), "16:30", "Кардио")
+        }
+        store.createWorkouts(pair, listOf(day.toString()), "17:00", "Кардио")
+        store.updateProfile(ActiveRole.Trainer, LocalProfile("Смирнова Ольга"))
+        store.updateProfile(ActiveRole.Client, LocalProfile("Орлов Юрий"))
+        val restored = store()
+        assertEquals("Ольга Смирнова", restored.trainers.value.last().name)
+        assertEquals("Юрий Орлов", restored.clients.value.last().name)
+        val lesson = restored.workouts.value.single { it.relationshipId == pair }
+        assertEquals("Ольга Смирнова", lesson.trainerName)
+        assertEquals("Юрий Орлов", lesson.clientName)
+    }
+
+    @Test
     fun birthdayMustExistAndNotBeInTheFuture() {
         assertNull(parseBirthday("29.02.2025", day))
         assertEquals(LocalDate(2000, 2, 29), parseBirthday("29.02.2000", day))

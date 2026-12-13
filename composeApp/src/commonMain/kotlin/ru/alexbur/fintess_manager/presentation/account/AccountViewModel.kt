@@ -1,7 +1,8 @@
 package ru.alexbur.fintess_manager.presentation.account
 
 import androidx.lifecycle.ViewModel
-import com.russhwolf.settings.Settings
+import ru.alexbur.fintess_manager.data.local.LocalFitnessStore
+import ru.alexbur.fintess_manager.data.local.LocalProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.datetime.LocalDate
@@ -46,38 +47,30 @@ internal fun parseBirthday(text: String, now: LocalDate): LocalDate? {
         ?.takeIf { it.year >= 1900 && it <= now }
 }
 
-internal class ProfileViewModel(
-    private val store: FitnessStore,
-    private val settings: Settings,
-) : ViewModel() {
+internal class ProfileViewModel(private val store: LocalFitnessStore) : ViewModel() {
     private val role = requireNotNull(store.role.value)
-    private val prefix = "demo.profile.${role.name}."
-    private val state = MutableStateFlow(
-        ProfileState(
-            role,
-            settings.getString(prefix + "name", if (role == ActiveRole.Trainer) "Петров Иван Сергеевич" else "Морозов Андрей Игоревич"),
-            LocalDate.parse(settings.getString(prefix + "birthday", "1990-03-15")),
-            settings.getBoolean(prefix + "notify", true),
-        ),
-    )
+    private fun LocalProfile.toState() = ProfileState(role, fullName, birthday, notifications)
+    private val state = MutableStateFlow(store.profile(role).toState())
     val viewState = state.asStateFlow()
 
     fun changeRole() {
         store.selectRole(if (role == ActiveRole.Trainer) ActiveRole.Client else ActiveRole.Trainer)
     }
 
+    private fun update(profile: LocalProfile) {
+        store.updateProfile(role, profile)
+        state.value = profile.toState()
+    }
+
     fun setNotifications(enabled: Boolean) {
-        settings.putBoolean(prefix + "notify", enabled)
-        state.value = state.value.copy(notifications = enabled)
+        update(store.profile(role).copy(notifications = enabled))
     }
 
     fun save(name: String, birthday: String): String? {
         val normalized = name.trim().replace(Regex("""\s+"""), " ")
         if (' ' !in normalized || normalized.length > 100) return "Укажите фамилию и имя"
         val date = parseBirthday(birthday, today()) ?: return "Введите дату в формате ДД.ММ.ГГГГ"
-        settings.putString(prefix + "name", normalized)
-        settings.putString(prefix + "birthday", date.toString())
-        state.value = state.value.copy(fullName = normalized, birthday = date)
+        update(store.profile(role).copy(fullName = normalized, birthday = date))
         return null
     }
 }

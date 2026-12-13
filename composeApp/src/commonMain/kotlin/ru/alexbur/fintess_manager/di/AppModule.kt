@@ -11,7 +11,8 @@ import ru.alexbur.fintess_manager.presentation.app.AppViewModel
 
 val appModule = module {
     single<Settings> { Settings() }
-    single<FitnessStore> {
+    single<FitnessStore> { get<LocalFitnessStore>() }
+    single {
         val settings = get<Settings>()
         val key = "demo.fitness.v1"
         LocalFitnessStore(settings.getStringOrNull(key), { settings.putString(key, it) })

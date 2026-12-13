@@ -26,7 +26,7 @@ val clientsModule = module {
     viewModel { parameters ->
         val relationshipId = parameters.get<String>()
         val trainerProfile = parameters.get<Boolean>()
-        val repository = LocalTrainingsRepository(get(), trainerProfile)
+        val repository = LocalTrainingsRepository(get(), trainerProfile, get())
         ClientTrainingsViewModel(relationshipId, ClientTrainingsInteractor(repository), get(), trainerProfile)
     }
 }

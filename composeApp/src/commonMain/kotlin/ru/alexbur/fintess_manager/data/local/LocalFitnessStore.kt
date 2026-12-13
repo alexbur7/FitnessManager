@@ -23,7 +23,18 @@ import kotlin.random.Random
 internal fun today() = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
 
 @Serializable
+internal data class LocalProfile(
+    val fullName: String,
+    val birthday: LocalDate = LocalDate(1990, 3, 15),
+    val notifications: Boolean = true,
+) {
+    val displayName: String get() = fullName.split(" ").let { "${it[1]} ${it[0]}" }
+}
+
+@Serializable
 private data class Snapshot(
+    val trainer: LocalProfile = LocalProfile("Петров Иван Сергеевич"),
+    val client: LocalProfile = LocalProfile("Морозов Андрей Игоревич"),
     val role: ActiveRole? = null,
     val clients: List<ClientOption>,
     val trainers: List<TrainerOption>,
@@ -64,6 +75,29 @@ internal class LocalFitnessStore(
 
     override fun selectRole(role: ActiveRole) = commit(data.copy(role = role))
 
+    fun profile(role: ActiveRole) = if (role == ActiveRole.Trainer) data.trainer else data.client
+
+    fun updateProfile(role: ActiveRole, profile: LocalProfile) {
+        val updated = if (role == ActiveRole.Trainer) data.copy(trainer = profile) else data.copy(client = profile)
+        commit(updated.copy(
+            clients = data.clients.map {
+                if (it.relationshipId == SHARED_ID) it.copy(
+                    name = updated.client.displayName,
+                    birthdayIso = updated.client.birthday.toString(),
+                ) else it
+            },
+            trainers = data.trainers.map {
+                if (it.relationshipId == SHARED_ID) it.copy(name = updated.trainer.displayName) else it
+            },
+            workouts = data.workouts.map {
+                if (it.relationshipId == SHARED_ID) it.copy(
+                    clientName = updated.client.displayName,
+                    trainerName = updated.trainer.displayName,
+                ) else it
+            },
+        ))
+    }
+
     override fun createWorkouts(
         relationshipId: String,
         datesIso: List<String>,
@@ -79,15 +113,17 @@ internal class LocalFitnessStore(
         val start = LocalTime.parse(startTime)
         require(start.hour < 23 && startTime.length == 5) { "Занятие должно закончиться в тот же день" }
         val endTime = LocalTime(start.hour + 1, start.minute).toString().take(5)
+        val involved = data.clients.map { it.relationshipId }.toMutableSet()
+        if (relationshipId == SHARED_ID) involved.addAll(data.trainers.map { it.relationshipId })
         val conflict = data.workouts.firstOrNull { event ->
             event.dateIso in dates && event.startTime < endTime && event.endTime > startTime &&
-                data.clients.any { it.relationshipId == event.relationshipId }
+                event.relationshipId in involved
         }
         require(conflict == null) { "Время занято: ${conflict?.dateIso}, ${conflict?.startTime}" }
         val lastId = data.workouts.maxOfOrNull { it.id } ?: 0L
         val added = dates.mapIndexed { index, day ->
             LocalWorkout(lastId + index + 1, relationshipId, day, startTime, endTime, title.trim(),
-                client.name, data.trainers.find { it.relationshipId == relationshipId }?.name ?: DEMO_TRAINER)
+                client.name, data.trainer.displayName)
         }
         commit(data.copy(workouts = (data.workouts + added).sortedWith(compareBy({ it.dateIso }, { it.startTime }))))
     }
@@ -103,14 +139,14 @@ internal class LocalFitnessStore(
         require(code.trim().uppercase() == data.invitation.code) { "Неверный код приглашения" }
         require(date() <= LocalDate.parse(data.invitation.expiresIso)) { "Срок действия кода истёк" }
         require(data.trainers.none { it.relationshipId == SHARED_ID }) { "Тренер уже добавлен" }
-        return DEMO_TRAINER
+        return data.trainer.displayName
     }
 
     override fun connect(code: String) {
         val trainer = findTrainer(code)
         commit(data.copy(
             trainers = data.trainers + TrainerOption(SHARED_ID, trainer, 5, 0, date().toString()),
-            clients = data.clients + ClientOption(SHARED_ID, "Андрей Морозов", 5),
+            clients = data.clients + ClientOption(SHARED_ID, data.client.displayName, 5, date().toString(), data.client.birthday.toString()),
         ))
     }
 
@@ -141,7 +177,10 @@ internal class LocalFitnessStore(
                 LocalWorkout(3, "t1", day, "11:30", "12:30", "Кардио + растяжка", "Андрей Морозов", trainers[0].name),
                 LocalWorkout(4, "t3", day, "16:00", "17:00", "Силовая тренировка", "Андрей Морозов", trainers[2].name),
             )
-            return Snapshot(null, clients, trainers, workouts, invitationFor("IP-7X4K", date))
+            return Snapshot(
+                clients = clients, trainers = trainers, workouts = workouts,
+                invitation = invitationFor("IP-7X4K", date),
+            )
         }
     }
 }

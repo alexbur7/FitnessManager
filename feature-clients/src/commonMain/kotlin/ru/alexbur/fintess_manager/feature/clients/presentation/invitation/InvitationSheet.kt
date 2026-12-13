@@ -27,6 +27,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -122,6 +123,10 @@ private fun ColumnScope.ConnectContent(
     onInput: (String) -> Unit,
     onConfirm: () -> Unit,
 ) {
+    val focus = LocalFocusManager.current
+    LaunchedEffect(state.trainer) {
+        if (state.trainer != null) focus.clearFocus()
+    }
     Spacer(Modifier.height(40.dp))
     Text("Подключиться к тренеру", color = AppColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(6.dp))

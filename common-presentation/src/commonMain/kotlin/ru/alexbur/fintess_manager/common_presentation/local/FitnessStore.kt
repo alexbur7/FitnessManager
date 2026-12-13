@@ -6,7 +6,17 @@ import kotlinx.serialization.Serializable
 enum class ActiveRole { Trainer, Client }
 
 @Serializable
-data class ClientOption(val relationshipId: String, val name: String, val remainingWorkouts: Int)
+data class ClientOption(
+    val relationshipId: String,
+    val name: String,
+    val remainingWorkouts: Int,
+    val sinceIso: String? = null,
+    val birthdayIso: String? = null,
+)
+
+fun interface CurrentWeight {
+    suspend fun kilograms(): Double?
+}
 
 @Serializable
 data class TrainerOption(val relationshipId: String, val name: String, val remainingWorkouts: Int, val totalWorkouts: Int, val sinceIso: String)
@@ -39,4 +49,3 @@ interface FitnessStore {
 
 @Serializable
 data class Invitation(val code: String, val expiresIso: String)
-

@@ -3,7 +3,12 @@ package ru.alexbur.fintess_manager.feature.clients.data.repository
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.datetime.Clock
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.periodUntil
+import kotlinx.datetime.todayIn
+import ru.alexbur.fintess_manager.common_presentation.local.CurrentWeight
 import ru.alexbur.fintess_manager.common_presentation.local.FitnessStore
 import ru.alexbur.fintess_manager.feature.clients.domain.models.Client
 import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientDetail
@@ -35,6 +40,7 @@ internal class LocalClientsRepository(private val store: FitnessStore) : Clients
 internal class LocalTrainingsRepository(
     private val store: FitnessStore,
     private val trainerProfile: Boolean,
+    private val currentWeight: CurrentWeight? = null,
 ) : ClientTrainingsRepository {
     override fun observeChanges(relationshipId: String) = store.workouts
         .map { rows -> rows.filter { it.relationshipId == relationshipId } }
@@ -54,11 +60,14 @@ internal class LocalTrainingsRepository(
         }
         val client = store.clients.value.firstOrNull { it.relationshipId == relationshipId }
             ?: error("Клиент не найден")
-        // Демонстрационные измерения до подключения профиля из API.
+        val birthday = client.birthdayIso?.let { LocalDate.parse(it) }
+        val age = birthday?.periodUntil(Clock.System.todayIn(TimeZone.currentSystemDefault()))?.years
+        val weight = if (client.sinceIso != null) currentWeight?.kilograms() else null
         return ClientDetail(
             relationshipId, client.name, client.remainingWorkouts,
             "Пора предложить продление!".takeIf { client.remainingWorkouts <= 5 },
-            weightKg = 68.4, heightCm = 168, age = 29, clientSince = LocalDate(2026, 3, 1),
+            weightKg = weight ?: 68.4, heightCm = 168, age = age ?: 29,
+            clientSince = client.sinceIso?.let { LocalDate.parse(it) } ?: LocalDate(2026, 3, 1),
         )
     }
 

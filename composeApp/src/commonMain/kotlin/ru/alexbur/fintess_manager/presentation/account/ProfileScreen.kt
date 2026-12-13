@@ -20,6 +20,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.datetime.LocalDate
+import kotlinx.serialization.Serializable
+import ru.alexbur.fintess_manager.navigation.Navigator
+import ru.alexbur.fintess_manager.navigation.Route
+import ru.alexbur.fintess_manager.navigation.ScreenFactory
 import org.jetbrains.compose.ui.tooling.preview.Preview
 import org.koin.compose.viewmodel.koinViewModel
 import ru.alexbur.fintess_manager.common_presentation.local.ActiveRole
@@ -151,12 +155,12 @@ private fun ProfilePreview() {
         {}, {}, { _, _ -> null })
 }
 
-@kotlinx.serialization.Serializable
-internal data object ProfileRoute : ru.alexbur.fintess_manager.navigation.Route
+@Serializable
+internal data object ProfileRoute : Route
 
-internal class ProfileScreenFactory : ru.alexbur.fintess_manager.navigation.ScreenFactory<ProfileRoute> {
+internal class ProfileScreenFactory : ScreenFactory<ProfileRoute> {
     @Composable
-    override fun create(navigator: ru.alexbur.fintess_manager.navigation.Navigator, route: ProfileRoute) {
+    override fun create(navigator: Navigator, route: ProfileRoute) {
         ProfileScreen()
     }
 }

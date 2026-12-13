@@ -85,6 +85,16 @@ internal fun ProgressScreenContent(
             }
             return@LazyColumn
         }
+        if (state.loading) {
+            item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = AppColors.Purple) }
+        } else if (state.loadFailed) {
+            item {
+                Column {
+                    Text("Не удалось обновить прогресс", color = AppColors.TextPrimary)
+                    Button(onClick = onRetry) { Text("Повторить") }
+                }
+            }
+        }
         if (chart) {
             item { WeightChart(data) }
         } else {
@@ -190,7 +200,7 @@ private fun WeightEntry(state: ProgressViewState, onEdit: (String) -> Unit, onSa
             },
         )
         Box(
-            Modifier.size(52.dp).clip(shape).clickable(enabled = !state.saving, role = Role.Button, onClick = submit)
+            Modifier.size(52.dp).clip(shape).clickable(enabled = !state.saving && !state.loading, role = Role.Button, onClick = submit)
                 .semantics { contentDescription = "Сохранить вес за сегодня" },
             contentAlignment = Alignment.Center,
         ) {
@@ -226,5 +236,5 @@ private fun HistoryRow(label: String, weight: Int, first: Boolean, last: Boolean
 private fun ProgressPreview() {
     val date = LocalDate(2026, 6, 25)
     val sample = Progress(750, 47, listOf(Weighing(date, 824)))
-    ProgressScreenContent(ProgressViewState(date, sample, input = "82.4"), false, {}, {}, {}, {}, {})
+    ProgressScreenContent(ProgressViewState(date, sample, loading = false, input = "82.4"), false, {}, {}, {}, {}, {})
 }

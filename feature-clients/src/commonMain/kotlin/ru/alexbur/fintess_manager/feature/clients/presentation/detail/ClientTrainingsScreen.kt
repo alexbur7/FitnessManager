@@ -22,9 +22,10 @@ data class ClientTrainingsRoute(
 @Composable
 internal fun ClientTrainingsScreen(
     navigator: Navigator,
-    route: ClientTrainingsRoute,
+    relationshipId: String,
+    trainerProfile: Boolean = false,
     viewModel: ClientTrainingsViewModel = koinViewModel {
-        ParametersHolder(mutableListOf(route.relationshipId))
+        ParametersHolder(mutableListOf(relationshipId, trainerProfile))
     },
 ) {
     val state by viewModel.viewState.collectAsStateWithLifecycle()
@@ -45,6 +46,6 @@ class ClientTrainingsScreenFactory : ScreenFactory<ClientTrainingsRoute> {
 
     @Composable
     override fun create(navigator: Navigator, route: ClientTrainingsRoute) {
-        ClientTrainingsScreen(navigator, route)
+        ClientTrainingsScreen(navigator, route.relationshipId)
     }
 }

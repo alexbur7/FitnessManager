@@ -142,6 +142,21 @@ class ClientsViewModelTest {
         assertEquals(40, nextPageOffset(40, 39))
     }
 
+    @Test
+    fun `search restarts at first page and trims the request`() = withClients { model, repository ->
+        runCurrent()
+        model.loadNextPage(20)
+        runCurrent()
+        model.search("  Алексей ")
+        assertTrue(model.viewState.value.clients.isEmpty())
+        runCurrent()
+        assertEquals(listOf(0, 20, 0), repository.offsets)
+        assertEquals("Алексей", repository.queries.last())
+        model.search("")
+        runCurrent()
+        assertEquals("", repository.queries.last())
+    }
+
     private fun withClients(block: TestScope.(ClientsViewModel, FakeRepository) -> Unit) = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
@@ -156,10 +171,12 @@ class ClientsViewModelTest {
     }
 
     private class FakeRepository : ClientsRepository {
+        val queries = mutableListOf<String>()
         val offsets = mutableListOf<Int>()
         var failNextRequest = false
 
-        override suspend fun getClients(limit: Int, offset: Int): ClientsPage {
+        override suspend fun getClients(limit: Int, offset: Int, query: String): ClientsPage {
+            queries.add(query)
             offsets.add(offset)
             if (failNextRequest) {
                 failNextRequest = false

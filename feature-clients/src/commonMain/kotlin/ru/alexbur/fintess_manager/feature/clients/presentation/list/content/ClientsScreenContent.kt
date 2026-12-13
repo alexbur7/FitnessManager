@@ -17,7 +17,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.Button
+import androidx.compose.material.CircularProgressIndicator
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +50,9 @@ internal fun ClientsScreenContent(
     onLoadNextPage: (Int) -> Unit,
     onRetry: () -> Unit,
     onClientClick: (ClientItem) -> Unit,
+    onSearch: (String) -> Unit,
+    onInvite: () -> Unit,
+    trainers: Boolean = false,
 ) {
     Column(
         modifier = Modifier
@@ -52,12 +60,16 @@ internal fun ClientsScreenContent(
             .background(AppColors.BgScreen)
             .padding(horizontal = 20.dp),
     ) {
-        Spacer(modifier = Modifier.height(54.dp))
-        ClientsHeader(clientCount = state.clientCount)
+        Spacer(modifier = Modifier.height(28.dp))
+        ClientsHeader(state.clientCount, trainers, onInvite)
         Spacer(modifier = Modifier.height(16.dp))
-        SearchBar()
+        SearchBar(state.query, onSearch, trainers)
         Spacer(modifier = Modifier.height(16.dp))
-        if (state.isError) {
+        if (state.isLoading) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = AppColors.Purple)
+            }
+        } else if (state.isError) {
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -72,13 +84,27 @@ internal fun ClientsScreenContent(
                     }
                 }
             }
+        } else if (state.clients.isEmpty()) {
+            Text(
+                text = when {
+                    state.query.isNotBlank() -> "Ничего не найдено"
+                    trainers -> "Добавьте тренера по коду приглашения"
+                    else -> "Пригласите первого клиента"
+                },
+                color = AppColors.TextSecondary,
+            )
         } else {
             ClientsCard(
+                trainers = trainers,
                 clients = state.clients,
                 onLoadNextPage = onLoadNextPage,
                 onClientClick = onClientClick,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f, fill = false),
             )
+            if (state.nextPageFailed) {
+                Button(onClick = { onLoadNextPage(state.clients.size) }) { Text("Загрузить ещё") }
+            }
+            if (state.isLoadingNextPage) CircularProgressIndicator(color = AppColors.Purple)
         }
         Spacer(modifier = Modifier.height(24.dp))
     }
@@ -95,23 +121,26 @@ internal fun formatClientCount(count: Int): String {
 }
 
 @Composable
-private fun ClientsHeader(clientCount: Int) {
+private fun ClientsHeader(clientCount: Int, trainers: Boolean, onInvite: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "Мои клиенты",
+                text = if (trainers) "Тренеры" else "Мои клиенты",
                 color = AppColors.TextPrimary,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = formatClientCount(clientCount),
-                color = AppColors.TextSecondary,
-                fontSize = 13.sp,
+                text = if (trainers) "Клиент" else formatClientCount(clientCount),
+                modifier = if (trainers) Modifier
+                    .background(AppColors.PurpleTabActive, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 8.dp, vertical = 2.dp) else Modifier,
+                color = if (trainers) Color(0xFF4F8EF7) else AppColors.TextSecondary,
+                fontSize = if (trainers) 10.sp else 13.sp,
                 fontWeight = FontWeight.Normal,
             )
         }
@@ -119,7 +148,8 @@ private fun ClientsHeader(clientCount: Int) {
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(16.dp))
-                .background(Color(0x126C63FF))
+                .background(AppColors.Purple.copy(alpha = 0.07f))
+                .clickable(role = Role.Button, onClick = onInvite)
                 .border(
                     width = 1.dp,
                     color = AppColors.Purple,
@@ -129,9 +159,9 @@ private fun ClientsHeader(clientCount: Int) {
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = "Пригласить клиента",
+                text = if (trainers) "Добавить тренера" else "Пригласить клиента",
                 color = AppColors.Purple,
-                fontSize = 15.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -139,11 +169,18 @@ private fun ClientsHeader(clientCount: Int) {
 }
 
 @Composable
-private fun SearchBar() {
-    Box(
+private fun SearchBar(query: String, onSearch: (String) -> Unit, trainers: Boolean) {
+    val label = if (trainers) "Поиск тренера" else "Поиск клиентов"
+    BasicTextField(
+        value = query,
+        onValueChange = onSearch,
+        singleLine = true,
+        cursorBrush = SolidColor(AppColors.Purple),
+        textStyle = TextStyle(color = AppColors.TextPrimary, fontSize = 15.sp),
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .heightIn(min = 48.dp)
+            .semantics { contentDescription = label }
             .clip(RoundedCornerShape(14.dp))
             .background(AppColors.BgDayCell)
             .border(
@@ -151,16 +188,14 @@ private fun SearchBar() {
                 color = AppColors.BgCardBorder,
                 shape = RoundedCornerShape(14.dp),
             )
-            .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Text(
-            text = "Поиск клиентов...",
-            color = AppColors.TextMuted,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Normal,
-        )
-    }
+            .padding(horizontal = 20.dp),
+        decorationBox = { input ->
+            Box(contentAlignment = Alignment.CenterStart) {
+                if (query.isEmpty()) Text("$label...", color = AppColors.TextSecondary, fontSize = 15.sp)
+                input()
+            }
+        },
+    )
 }
 
 internal fun nextPageOffset(totalItemsCount: Int, lastVisibleIndex: Int?): Int? {
@@ -171,6 +206,7 @@ internal fun nextPageOffset(totalItemsCount: Int, lastVisibleIndex: Int?): Int? 
 
 @Composable
 private fun ClientsCard(
+    trainers: Boolean,
     clients: List<ClientItem>,
     onLoadNextPage: (Int) -> Unit,
     onClientClick: (ClientItem) -> Unit,
@@ -186,22 +222,19 @@ private fun ClientsCard(
     LaunchedEffect(offset) {
         if (offset != null) onLoadNextPage(offset)
     }
+    val shape = RoundedCornerShape(18.dp)
+    val card = Modifier.clip(shape)
+        .background(AppColors.BgCard)
+        .border(1.dp, AppColors.BgCardBorder, shape)
+        .padding(horizontal = 16.dp)
     LazyColumn(
         state = listState,
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(AppColors.BgCard)
-            .border(
-                width = 1.dp,
-                color = AppColors.BgCardBorder,
-                shape = RoundedCornerShape(18.dp),
-            )
-            .padding(horizontal = 16.dp),
+        modifier = modifier.fillMaxWidth().then(if (trainers) Modifier else card),
     ) {
         itemsIndexed(clients, key = { _, client -> client.id }) { index, client ->
-            ClientRow(client = client, onClick = { onClientClick(client) })
-            if (index < clients.lastIndex) {
+            if (trainers && index > 0) Spacer(Modifier.height(8.dp))
+            ClientRow(client, trainers, if (trainers) card else Modifier) { onClientClick(client) }
+            if (!trainers && index < clients.lastIndex) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -214,12 +247,12 @@ private fun ClientsCard(
 }
 
 @Composable
-private fun ClientRow(client: ClientItem, onClick: () -> Unit) {
+private fun ClientRow(client: ClientItem, trainers: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = "Клиент ${client.name}" }
+            .semantics { contentDescription = (if (trainers) "Тренер " else "Клиент ") + client.name }
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -253,7 +286,7 @@ private fun ClientRow(client: ClientItem, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ClientAvatar(
+internal fun ClientAvatar(
     initials: String,
     gradient: AvatarGradient,
 ) {

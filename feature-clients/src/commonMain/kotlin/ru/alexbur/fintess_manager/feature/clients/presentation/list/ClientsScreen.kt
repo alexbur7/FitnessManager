@@ -11,6 +11,8 @@ import org.koin.compose.viewmodel.koinViewModel
 import ru.alexbur.fintess_manager.common_presentation.mvi.Navigation
 import ru.alexbur.fintess_manager.common_presentation.mvi.ShowSnackBar
 import ru.alexbur.fintess_manager.common_presentation.snackbar.LocalSnackbar
+import ru.alexbur.fintess_manager.feature.clients.presentation.invitation.InvitationSheet
+import ru.alexbur.fintess_manager.feature.clients.presentation.invitation.InvitationViewModel
 import ru.alexbur.fintess_manager.feature.clients.presentation.list.content.ClientsScreenContent
 import ru.alexbur.fintess_manager.navigation.Navigator
 import ru.alexbur.fintess_manager.navigation.Route
@@ -20,6 +22,7 @@ import ru.alexbur.fintess_manager.navigation.ScreenFactory
 internal fun ClientsScreen(
     navigator: Navigator,
     viewModel: ClientsViewModel = koinViewModel(),
+    invitation: InvitationViewModel = koinViewModel(),
 ) {
     val state by viewModel.viewState.collectAsStateWithLifecycle()
     val showSnackbar = LocalSnackbar.current
@@ -40,7 +43,10 @@ internal fun ClientsScreen(
         onLoadNextPage = viewModel::loadNextPage,
         onRetry = viewModel::retry,
         onClientClick = viewModel::onClientClicked,
+        onSearch = viewModel::search,
+        onInvite = invitation::showInvite,
     )
+    InvitationSheet(invitation)
 }
 
 @Serializable

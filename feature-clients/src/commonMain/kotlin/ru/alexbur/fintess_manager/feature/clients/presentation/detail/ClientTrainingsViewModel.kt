@@ -21,6 +21,7 @@ import ru.alexbur.fintess_manager.common_presentation.error_handler.FitnessManag
 import ru.alexbur.fintess_manager.common_presentation.utils.computeAvatarGradient
 import ru.alexbur.fintess_manager.feature.clients.domain.interactor.ClientTrainingsInteractor
 import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientDetail
+import ru.alexbur.fintess_manager.feature.clients.domain.models.TrainerDetail
 import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientTraining
 import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientTrainingStatus
 
@@ -28,6 +29,7 @@ internal class ClientTrainingsViewModel(
     private val relationshipId: String,
     private val interactor: ClientTrainingsInteractor,
     private val errorHandler: FitnessManagerErrorHandler,
+    trainerProfile: Boolean = false,
 ) : ViewModel() {
 
     private val dayNames = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
@@ -49,6 +51,7 @@ internal class ClientTrainingsViewModel(
     private val _viewState = MutableStateFlow(
         ClientTrainingsViewState(
             clientName = "",
+            trainerProfile = trainerProfile,
             initials = "",
             avatarGradient = computeAvatarGradient(relationshipId),
             days = weekDays,
@@ -60,9 +63,16 @@ internal class ClientTrainingsViewModel(
     private val _viewEvent = MutableEventFlow()
     val viewEvent: EventFlow = _viewEvent
 
+    private var detailJob: Job? = null
     private var trainingsJob: Job? = null
 
     init {
+        viewModelScope.launch {
+            interactor.observeChanges(relationshipId).collect {
+                loadClientDetail()
+                loadTrainings(_viewState.value.selectedDayNumber)
+            }
+        }
         loadClientDetail()
         loadTrainings(today.dayOfMonth)
     }
@@ -77,11 +87,14 @@ internal class ClientTrainingsViewModel(
 
     private fun loadClientDetail() {
         _viewState.update { it.copy(isDetailLoading = true, isDetailError = false) }
-        viewModelScope.launch {
-            interactor.getClientDetail(relationshipId)
-                .onSuccess { detail: ClientDetail ->
+        detailJob?.cancel()
+        detailJob = viewModelScope.launch {
+            val result = interactor.getClientDetail(relationshipId)
+            ensureActive()
+            result
+                .onSuccess { detail ->
                     _viewState.update {
-                        it.copy(
+                        val profile = it.copy(
                             clientName = detail.name,
                             initials = computeInitials(detail.name),
                             isDetailLoading = false,
@@ -89,10 +102,18 @@ internal class ClientTrainingsViewModel(
                             clientSinceText = formatClientSince(detail.clientSince),
                             remainingWorkouts = detail.remainingWorkouts,
                             workoutsStatusText = detail.workoutsStatus,
-                            weightText = formatWeight(detail.weightKg),
-                            heightText = detail.heightCm.toString(),
-                            ageText = detail.age.toString(),
                         )
+                        when (detail) {
+                            is ClientDetail -> profile.copy(
+                                weightText = formatWeight(detail.weightKg),
+                                heightText = detail.heightCm.toString(),
+                                ageText = countText(detail.age, "год", "года", "лет"),
+                            )
+                            is TrainerDetail -> profile.copy(
+                                togetherText = formatTogether(detail.clientSince, today),
+                                totalText = workoutCount(detail.totalWorkouts),
+                            )
+                        }
                     }
                 }
                 .onFailure { error: Throwable ->

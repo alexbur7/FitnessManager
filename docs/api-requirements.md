@@ -1,33 +1,64 @@
-# FitnessManager · требования к API для 13 макетов
+## POST /login/get-otp
 
-Эти контракты используют все 13 экранов. Для разработки на Android и iOS Koin подключает мок сервера. Интерфейс работает через ViewModel, интерактор, репозиторий, маппер и Ktor API-клиент. В обоих режимах запросы проходят через одну конфигурацию сериализации, тайм-аутов и обработки ошибок.
+Запрашивает одноразовый код для входа по номеру телефона.
 
-| Макеты | Область | Спецификация |
-| --- | --- | --- |
-| 03, 17 | Выбор роли, профиль и настройки | [Профиль](#профиль) |
-| 04, 05, 07 | Расписание по ролям и создание занятий | [Календарь](parallel/calendar.md) |
-| 06, 08, 09, 10, 11, 12 | Списки, карточки, приглашения и подключение | [Связи](parallel/relationships.md) |
-| 13, 14 | Измерения и график | [Прогресс](parallel/progress.md) |
+**Запрос**
 
-## Мок сервера
+```http
+POST /login/get-otp
+Content-Type: application/json
 
-В [конфигурации приложения](../composeApp/src/commonMain/kotlin/ru/alexbur/fintess_manager/di/AppModule.kt) клиент `named("fitness")` по умолчанию использует [Ktor MockEngine](../mock-api/src/commonMain/kotlin/ru/alexbur/fintess_manager/mock_api/MockApi.kt). Запросы обрабатываются на устройстве без внешнего сервера. Обработчики проверяют методы, пути, параметры, JSON, права роли и конфликты. Ответы проходят через общий `ApiConverter`. Для новой функции добавляйте контракт, маршрут и тест в `:mock-api`. В прикладных слоях используйте один и тот же код для обоих режимов.
+{"phone_number": "79001234567"}
+```
 
-Только мок хранит состояние в Settings по ключу `demo.fitness.v1`. При обновлении он также читает прежнюю историю веса из `progress.demo.v1`. В тестах можно создать изолированный клиент через `mockApiClient(json, persistent = false)`. Для проверки обеих сторон на одном устройстве мок имитирует двух участников, переключаемых через `active_role`. Реальные уведомления и обмен данными между устройствами пока недоступны. Мок не отправляет сохранённые данные на сервер.
+**Ответ**
 
-## Общие правила
+```json
+{
+  "data": {
+    "user_id": 42
+  }
+}
+```
 
-- Пути указаны относительно базового URL. На запись принимать JSON с `Content-Type: application/json`. Все ответы, включая изменения, содержат либо `{"data": ...}`, либо `{"error":{"code":"...","message":"..."}}`. Не возвращать пустое тело или оба поля. В Ktor `.body<T>()` читает содержимое `data` через `ApiConverter`.
-- Ошибки содержат стабильный машинный код и безопасный для показа текст на русском. При неверном формате возвращать 400, при отсутствии прав 403, для отсутствующей сущности 404, при конфликте 409, при ошибке полей 422. Для временных ошибок 5xx клиент предлагает повтор. Не записывать персональные данные и коды в открытые логи.
-- Даты передавать как `YYYY-MM-DD`, локальное время как `HH:mm`. Для вычисления границ календарного дня согласовать часовой пояс IANA на уровне пользователя. Для приглашений поле `expires_on` обозначает последний день действия включительно в часовом поясе тренера. Проверку срока выполняет сервер. Расписание и карточки должны описывать одну и ту же тренировку с одинаковым идентификатором.
-- `relationships_id` — непрозрачная строка, общая для обеих сторон связи. На каждой операции проверять доступ пользователя к этой связи и право на действие. Переключение интерфейса само по себе не даёт прав на чужие данные.
-- При успешной записи гарантировать чтение обновлённых данных. Если устройство повторяет создание с тем же `Idempotency-Key` и телом, вернуть прежний результат. С тем же ключом и изменённым содержимым вернуть 409. Хранить результат не менее суток в пределах пользователя и операции.
+## POST /login/send-otp
 
-## Профиль
+Проверяет шестизначный код и возвращает токены доступа и обновления.
 
-### GET /me
+**Запрос**
 
-Вернуть пользователя, доступные роли и предпочтения. Пример первого открытия с ещё не выбранной ролью.
+```http
+POST /login/send-otp
+Content-Type: application/json
+
+{
+  "user_id": 42,
+  "otp": "123456"
+}
+```
+
+**Ответ**
+
+```json
+{
+  "data": {
+    "access_token": "<access_token>",
+    "refresh_token": "<refresh_token>"
+  }
+}
+```
+
+## GET /me
+
+Возвращает профиль, доступные роли и настройки пользователя. До выбора роли `active_role` равен `null`.
+
+**Запрос**
+
+```http
+GET /me
+```
+
+**Ответ**
 
 ```json
 {
@@ -44,31 +75,450 @@
 }
 ```
 
-`active_role` принимает `trainer`, `client` или `null`. При `null` показать № 03. В остальных случаях сразу открыть расписание для выбранной роли. Доступные режимы задаёт массив `roles`. Телефон и идентификатор на № 17 доступны только для чтения.
+## PATCH /me
 
-### PATCH /me
+Обновляет только переданные поля и возвращает полный профиль.
 
-Частичное изменение. Отсутствующие поля сохраняют значения. Для № 03 и переключателя в № 17 достаточно одного поля `active_role`. Личные данные меняются одной операцией. Каждый успешный запрос возвращает полный объект в формате GET /me, статус 200.
+**Запрос на смену роли**
 
-```json
-{"active_role":"client"}
+```http
+PATCH /me
+Content-Type: application/json
+
+{"active_role": "trainer"}
 ```
 
-```json
-{"full_name":"Петров Иван Сергеевич","birth_date":"1990-03-15","notifications_enabled":false}
+**Запрос на изменение личных данных**
+
+```http
+PATCH /me
+Content-Type: application/json
+
+{
+  "full_name": "Петров Иван Сергеевич",
+  "birth_date": "1990-03-15"
+}
 ```
 
-| Поле | Проверка | Ошибка |
-| --- | --- | --- |
-| `active_role` | Новая роль входит в `roles` | 403 `ROLE_UNAVAILABLE` |
-| `full_name` | Фамилия и имя после удаления лишних пробелов, до 100 знаков | 422 `INVALID_FULL_NAME` |
-| `birth_date` | Существующая дата от 01.01.1900 до текущего дня включительно | 422 `INVALID_BIRTH_DATE` |
-| `notifications_enabled` | Логическое значение | 422 `INVALID_PREFERENCE` |
+**Запрос на изменение настройки уведомлений**
 
-При ошибке не применять ни одного поля и не менять вкладки. Сохранить черновик. После успешной смены режима перечитать данные новой роли. Предпочтение уведомлений отдельно от системного разрешения на их получение.
+```http
+PATCH /me
+Content-Type: application/json
 
-## Переход на сервер
+{"notifications_enabled": false}
+```
 
-1. Сверить контракт с сервером и настроить базовый адрес в `:network`. Проверить доступ с Android и iOS.
-2. В [initKoin](../composeApp/src/commonMain/kotlin/ru/alexbur/fintess_manager/di/Koin.kt) передать `apiMode = FitnessApiMode.Server` или изменить значение по умолчанию для обеих платформ. Koin отдаст клиенту `fitness` обычный сетевой транспорт. Репозитории, API-клиенты, интеракторы и UI остаются прежними. Автоматического перехода на мок при сетевой ошибке нет.
-3. Проверить на двух устройствах приглашение, подтверждение, появление связи, создание занятия и одинаковую дату в обоих календарях и карточках. Проверить конфликт одновременных записей и восстановление после потери ответа. Для прогресса сравнить последнее значение, историю и график после повторного чтения.
+**Ответ**
+
+```json
+{
+  "data": {
+    "id": "person-42",
+    "full_name": "Петров Иван Сергеевич",
+    "phone": "+79001234567",
+    "birth_date": "1990-03-15",
+    "roles": ["trainer", "client"],
+    "active_role": "trainer",
+    "notifications_enabled": false,
+    "time_zone": "Europe/Moscow"
+  }
+}
+```
+
+## GET /relationships/invitations/current
+
+Возвращает текущее приглашение тренера. Если кода ещё нет, `invitation` равен `null`.
+
+**Запрос**
+
+```http
+GET /relationships/invitations/current
+```
+
+**Ответ**
+
+```json
+{
+  "data": {
+    "invitation": {
+      "code": "IP-7X4K",
+      "expires_on": "2026-03-05"
+    }
+  }
+}
+```
+
+## POST /relationships/invitations
+
+Создаёт код приглашения на семь дней и отменяет предыдущий. Код действует до даты `expires_on` включительно.
+
+**Запрос**
+
+```http
+POST /relationships/invitations
+Content-Type: application/json
+Idempotency-Key: 785d5f09-f8b9-4bf8-927f-f2d19ad40d64
+
+{}
+```
+
+**Ответ**
+
+```json
+{
+  "data": {
+    "invitation": {
+      "code": "IP-9M2R",
+      "expires_on": "2026-03-07"
+    }
+  }
+}
+```
+
+## POST /relationships/invitations/preview
+
+Проверяет код приглашения и показывает данные тренера без создания связи.
+
+**Запрос**
+
+```http
+POST /relationships/invitations/preview
+Content-Type: application/json
+
+{"code": "IP-9M2R"}
+```
+
+**Ответ**
+
+```json
+{
+  "data": {
+    "first_name": "Иван",
+    "last_name": "Петров",
+    "specialty": "Силовые тренировки",
+    "experience_years": 5
+  }
+}
+```
+
+## POST /relationships/trainers
+
+Подключает клиента к тренеру по коду приглашения и возвращает идентификатор связи.
+
+**Запрос**
+
+```http
+POST /relationships/trainers
+Content-Type: application/json
+Idempotency-Key: 0286e4c4-d227-4f58-bf5d-ce712c98ac86
+
+{"code": "IP-9M2R"}
+```
+
+**Ответ**
+
+```json
+{
+  "data": {
+    "relationships_id": "rel-42"
+  }
+}
+```
+
+## GET /relationships/clients
+
+Возвращает страницу клиентов тренера и общее число совпадений. Необязательный параметр `query` задаёт поиск по имени или фамилии.
+
+**Запрос**
+
+```http
+GET /relationships/clients?limit=20&offset=0&query=Смирнова
+```
+
+**Ответ**
+
+```json
+{
+  "data": {
+    "clients": [
+      {
+        "relationships_id": "rel-42",
+        "first_name": "Анна",
+        "last_name": "Смирнова",
+        "remaining_workouts": 5,
+        "workouts_status": "Мало"
+      }
+    ],
+    "total": 1
+  }
+}
+```
+
+## GET /relationships/clients/{relationships_id}
+
+Возвращает карточку клиента по идентификатору связи с тренером.
+
+**Запрос**
+
+```http
+GET /relationships/clients/rel-42
+```
+
+**Ответ**
+
+```json
+{
+  "data": {
+    "relationships_id": "rel-42",
+    "first_name": "Анна",
+    "last_name": "Смирнова",
+    "remaining_workouts": 5,
+    "workouts_status": "Пора предложить продление!",
+    "weight_kg": 68.4,
+    "height_cm": 168,
+    "age": 29,
+    "client_since": "2026-03-01"
+  }
+}
+```
+
+## GET /relationships/clients/{relationships_id}/trainings
+
+Возвращает тренеру список тренировок выбранного клиента за указанный день.
+
+**Запрос**
+
+```http
+GET /relationships/clients/rel-42/trainings?date=2026-03-26
+```
+
+**Ответ**
+
+```json
+{
+  "data": {
+    "trainings": [
+      {
+        "id": 101,
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "duration_minutes": 60,
+        "title": "Силовая тренировка",
+        "status": "SOON"
+      }
+    ]
+  }
+}
+```
+
+## GET /relationships/trainers
+
+Возвращает страницу тренеров клиента и общее число совпадений. Необязательный параметр `query` задаёт поиск по имени или фамилии.
+
+**Запрос**
+
+```http
+GET /relationships/trainers?limit=20&offset=0&query=Петров
+```
+
+**Ответ**
+
+```json
+{
+  "data": {
+    "trainers": [
+      {
+        "relationships_id": "rel-42",
+        "first_name": "Иван",
+        "last_name": "Петров",
+        "total_workouts": 12
+      }
+    ],
+    "total": 1
+  }
+}
+```
+
+## GET /relationships/trainers/{relationships_id}
+
+Возвращает карточку тренера по идентификатору связи с клиентом.
+
+**Запрос**
+
+```http
+GET /relationships/trainers/rel-42
+```
+
+**Ответ**
+
+```json
+{
+  "data": {
+    "relationships_id": "rel-42",
+    "first_name": "Иван",
+    "last_name": "Петров",
+    "total_workouts": 12,
+    "trainer_since": "2026-03-01",
+    "remaining_workouts": 5,
+    "workouts_status": "Пора продлить!"
+  }
+}
+```
+
+## GET /relationships/trainers/{relationships_id}/trainings
+
+Возвращает клиенту список тренировок с выбранным тренером за указанный день.
+
+**Запрос**
+
+```http
+GET /relationships/trainers/rel-42/trainings?date=2026-03-26
+```
+
+**Ответ**
+
+```json
+{
+  "data": {
+    "trainings": [
+      {
+        "id": 101,
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "duration_minutes": 60,
+        "title": "Силовая тренировка",
+        "status": "SOON"
+      }
+    ]
+  }
+}
+```
+
+## POST /calendar/appointments
+
+Возвращает расписание тренера (`trainer`) или клиента (`client`) за указанный период. Поле `duration` содержит время окончания тренировки.
+
+**Запрос**
+
+```http
+POST /calendar/appointments
+Content-Type: application/json
+
+{
+  "role": "trainer",
+  "start_date": "2026-03-23",
+  "end_date": "2026-03-29",
+  "time_zone": "Europe/Moscow"
+}
+```
+
+**Ответ**
+
+```json
+{
+  "data": {
+    "appointments": [
+      {
+        "id": 101,
+        "relationships_id": "rel-42",
+        "date": "2026-03-26",
+        "day_number": 26,
+        "time": "10:00",
+        "duration": "11:00",
+        "title": "Силовая тренировка",
+        "client_name": "Анна Смирнова",
+        "trainer_name": "Иван Петров",
+        "status": "SOON"
+      }
+    ]
+  }
+}
+```
+
+## POST /calendar/appointments/create
+
+Создаёт для выбранного клиента часовые тренировки на одну или несколько дат в пределах одной недели.
+
+**Запрос**
+
+```http
+POST /calendar/appointments/create
+Content-Type: application/json
+Idempotency-Key: 785dca8b-4976-4f57-8b10-b6fb8bc7fd63
+
+{
+  "relationships_id": "rel-42",
+  "dates": ["2026-03-26", "2026-03-28"],
+  "start_time": "10:00",
+  "duration_minutes": 60,
+  "time_zone": "Europe/Moscow",
+  "title": "Силовая тренировка"
+}
+```
+
+**Ответ**
+
+```json
+{
+  "data": {
+    "appointment_ids": [101, 102],
+    "relationships_id": "rel-42",
+    "dates": ["2026-03-26", "2026-03-28"]
+  }
+}
+```
+
+## GET /progress
+
+Возвращает целевой вес, число завершённых тренировок и историю измерений клиента. Вес указан в десятых долях килограмма.
+
+**Запрос**
+
+```http
+GET /progress
+```
+
+**Ответ**
+
+```json
+{
+  "data": {
+    "goal_tenths": 650,
+    "workouts": 12,
+    "history": [
+      {"date": "2026-03-24", "tenths": 689},
+      {"date": "2026-03-25", "tenths": 686}
+    ]
+  }
+}
+```
+
+## PUT /progress/weight/{date}
+
+Добавляет или заменяет измерение веса за указанную дату и возвращает обновлённый прогресс. Значение `684` соответствует 68,4 кг.
+
+**Запрос**
+
+```http
+PUT /progress/weight/2026-03-26
+Content-Type: application/json
+
+{"tenths": 684}
+```
+
+**Ответ**
+
+```json
+{
+  "data": {
+    "goal_tenths": 650,
+    "workouts": 12,
+    "history": [
+      {"date": "2026-03-24", "tenths": 689},
+      {"date": "2026-03-25", "tenths": 686},
+      {"date": "2026-03-26", "tenths": 684}
+    ]
+  }
+}
+```

@@ -1,3 +1,7 @@
+# FitnessManager
+
+[Видеообзор на iOS и Android](docs/videos/README.md) · [Открыть локальную страницу сравнения](docs/videos/index.html)
+
 This is a Kotlin Multiplatform project targeting Android, iOS.
 
 * `/composeApp` is for code that will be shared across your Compose Multiplatform applications.

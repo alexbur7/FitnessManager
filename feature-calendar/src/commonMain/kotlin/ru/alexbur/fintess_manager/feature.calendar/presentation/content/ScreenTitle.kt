@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -33,38 +34,55 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ru.alexbur.fintess_manager.common_presentation.local.ActiveRole
 import ru.alexbur.fintess_manager.feature.calendar.presentation.CalendarDay
 import ru.alexbur.fintess_manager.feature.calendar.presentation.WorkoutItem
 import ru.alexbur.fintess_manager.feature.calendar.presentation.WorkoutStatus
 import ru.alexbur.fintess_manager.uikit.AppColors
 
-private val SelectedDayGradient = Brush.horizontalGradient(
+internal val SelectedDayGradient = Brush.horizontalGradient(
     colors = listOf(AppColors.Purple, AppColors.PurpleEnd),
 )
 
 @Composable
-internal fun ScreenTitle() {
-    Text(
-        text = "Мои тренировки",
-        color = AppColors.TextPrimary,
-        fontSize = 22.sp,
-        fontWeight = FontWeight.Bold,
-    )
+internal fun ScreenTitle(onPreviousWeek: () -> Unit, onNextWeek: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = "Мои тренировки",
+            modifier = Modifier.weight(1f),
+            color = AppColors.TextPrimary,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        WeekButton("‹", "Предыдущая неделя", onPreviousWeek)
+        WeekButton("›", "Следующая неделя", onNextWeek)
+    }
 }
 
 @Composable
-internal fun TrainerBadge() {
+private fun WeekButton(label: String, description: String, onClick: () -> Unit) {
+    IconButton(
+        modifier = Modifier.size(36.dp).semantics { contentDescription = description },
+        onClick = onClick,
+    ) {
+        Text(label, color = AppColors.TextSecondary, fontSize = 24.sp)
+    }
+}
+
+@Composable
+internal fun RoleBadge(role: ActiveRole) {
+    val color = if (role == ActiveRole.Trainer) AppColors.Purple else Color(0xFF4F8EF7)
     Box(
         modifier = Modifier
             .background(
-                color = AppColors.Purple.copy(alpha = 0.13f),
+                color = color.copy(alpha = 0.13f),
                 shape = RoundedCornerShape(9.dp),
             )
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp, vertical = 2.dp),
     ) {
         Text(
-            text = "Тренер",
-            color = AppColors.Purple,
+            text = if (role == ActiveRole.Trainer) "Тренер" else "Клиент",
+            color = color,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
         )
@@ -73,50 +91,6 @@ internal fun TrainerBadge() {
 
 @Composable
 internal fun WeekNavigation(
-    days: List<CalendarDay>,
-    selectedDayNumber: Int,
-    onDaySelected: (Int) -> Unit,
-    onPreviousWeek: () -> Unit,
-    onNextWeek: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(
-            onClick = onPreviousWeek,
-            modifier = Modifier.semantics { contentDescription = "Предыдущая неделя" },
-        ) {
-            Text(
-                text = "←",
-                color = AppColors.TextPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        WeekStrip(
-            days = days,
-            selectedDayNumber = selectedDayNumber,
-            onDaySelected = onDaySelected,
-            modifier = Modifier.weight(1f),
-        )
-        IconButton(
-            onClick = onNextWeek,
-            modifier = Modifier.semantics { contentDescription = "Следующая неделя" },
-        ) {
-            Text(
-                text = "→",
-                color = AppColors.TextPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-    }
-}
-
-@Composable
-private fun WeekStrip(
     days: List<CalendarDay>,
     selectedDayNumber: Int,
     onDaySelected: (Int) -> Unit,
@@ -207,11 +181,11 @@ internal fun WorkoutCard(workout: WorkoutItem) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(68.dp)
+            .heightIn(min = 68.dp)
             .clip(shape)
             .background(color = AppColors.BgCard)
             .border(width = 1.dp, color = AppColors.BgCardBorder, shape = shape)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(
@@ -219,7 +193,7 @@ internal fun WorkoutCard(workout: WorkoutItem) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
                 Text(
                     text = "${workout.time} — ${workout.duration}",
                     color = AppColors.TextPrimary,
@@ -228,7 +202,7 @@ internal fun WorkoutCard(workout: WorkoutItem) {
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "${workout.title} · ${workout.trainer}",
+                    text = "${workout.title} · ${workout.participant}",
                     color = AppColors.TextSecondary,
                     fontSize = 12.sp,
                 )

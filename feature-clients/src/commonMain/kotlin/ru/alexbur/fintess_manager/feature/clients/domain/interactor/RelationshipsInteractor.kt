@@ -1,13 +1,11 @@
 package ru.alexbur.fintess_manager.feature.clients.domain.interactor
 
-import ru.alexbur.fintess_manager.common_presentation.local.FitnessStore
 import ru.alexbur.fintess_manager.core.utils.safeRunCatching
+import ru.alexbur.fintess_manager.feature.clients.domain.repository.InvitationsRepository
 
-internal class RelationshipsInteractor(private val store: FitnessStore) {
-    val trainers = store.trainers
-    val invitation = store.invitation
-
-    fun renew() = safeRunCatching { store.renewInvitation() }
-    fun find(code: String) = safeRunCatching { store.findTrainer(code) }
-    fun connect(code: String) = safeRunCatching { store.connect(code) }
+internal class RelationshipsInteractor(private val repository: InvitationsRepository) {
+    suspend fun current() = safeRunCatching { repository.current() }
+    suspend fun renew(key: String) = safeRunCatching { repository.create(key) }
+    suspend fun find(code: String) = safeRunCatching { repository.preview(code) }
+    suspend fun connect(code: String, key: String) = safeRunCatching { repository.connect(code, key) }
 }

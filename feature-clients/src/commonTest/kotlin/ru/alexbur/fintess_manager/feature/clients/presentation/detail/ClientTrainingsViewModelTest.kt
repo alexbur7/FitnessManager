@@ -143,13 +143,13 @@ class ClientTrainingsViewModelTest {
         val profileReady = CompletableDeferred<Unit>()
         var profileCalls = 0
 
-        override suspend fun getClientDetail(relationshipId: String): ClientDetail {
+        override suspend fun getDetail(relationshipId: String): ClientDetail {
             profileCalls++
             profileReady.await()
             return ClientDetail(relationshipId, "Иван", 5, null, 70.0, 180, 30, LocalDate(2025, 1, 1))
         }
 
-        override suspend fun getClientTrainings(relationshipId: String, date: String): List<ClientTraining> {
+        override suspend fun getTrainings(relationshipId: String, date: String): List<ClientTraining> {
             val request = Request(date)
             requests.add(request)
             // Имитируем ответ, который всё равно пришёл после отмены запроса.

@@ -16,12 +16,12 @@ internal class ClientTrainingsRepositoryImpl(
     private val dispatcherProvider: DispatcherProvider,
 ) : ClientTrainingsRepository {
 
-    override suspend fun getClientDetail(relationshipId: String): ClientDetail =
+    override suspend fun getDetail(relationshipId: String): ClientDetail =
         withContext(dispatcherProvider.io()) {
             detailMapper.map(api.getClientDetail(relationshipId))
         }
 
-    override suspend fun getClientTrainings(relationshipId: String, date: String): List<ClientTraining> =
+    override suspend fun getTrainings(relationshipId: String, date: String): List<ClientTraining> =
         withContext(dispatcherProvider.io()) {
             api.getClientTrainings(relationshipId, date).trainings.map { trainingMapper.map(it) }
         }

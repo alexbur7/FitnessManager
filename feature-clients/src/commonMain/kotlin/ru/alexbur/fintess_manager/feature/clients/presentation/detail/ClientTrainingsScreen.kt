@@ -3,6 +3,7 @@ package ru.alexbur.fintess_manager.feature.clients.presentation.detail
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.serialization.Serializable
 import org.koin.compose.viewmodel.koinViewModel
@@ -30,7 +31,11 @@ internal fun ClientTrainingsScreen(
 ) {
     val state by viewModel.viewState.collectAsStateWithLifecycle()
     val showSnackbar = LocalSnackbar.current
-    LaunchedEffect(Unit) {
+    LifecycleResumeEffect(viewModel) {
+        viewModel.onResumed()
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(viewModel) {
         viewModel.viewEvent.collect { event ->
             if (event is ShowSnackBar) showSnackbar(event.settings)
         }

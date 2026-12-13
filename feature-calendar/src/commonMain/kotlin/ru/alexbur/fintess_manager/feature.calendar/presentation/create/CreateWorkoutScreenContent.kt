@@ -47,15 +47,13 @@ internal fun Modifier.field(highlight: Boolean = false) =
         .background(if (highlight) AppColors.BgCard else AppColors.BgDayCell)
         .border(1.dp, if (highlight) AppColors.Purple else AppColors.BgCardBorder, fieldShape)
 
-private enum class Picker { Client, Date }
-
 @Composable
 internal fun CreateWorkoutScreenContent(
     state: CreateWorkoutState,
     onAction: (CreateAction) -> Unit,
     onBack: () -> Unit,
 ) {
-    var picker by remember { mutableStateOf<Picker?>(null) }
+    var showDates by remember { mutableStateOf(false) }
     Box(
         Modifier.fillMaxSize().background(AppColors.BgScreen).imePadding(),
         contentAlignment = Alignment.TopCenter,
@@ -81,7 +79,7 @@ internal fun CreateWorkoutScreenContent(
             FieldLabel("КЛИЕНТ")
             Box(
                 Modifier.fillMaxWidth().field(highlight = true)
-                    .clickable(role = Role.Button) { picker = Picker.Client }
+                    .clickable(enabled = !state.busy, role = Role.Button) { onAction(CreateAction.OpenPicker) }
                     .padding(horizontal = 16.dp, vertical = 7.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
@@ -98,7 +96,7 @@ internal fun CreateWorkoutScreenContent(
             FieldLabel("ДАТА И ВРЕМЯ")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(
-                    Modifier.weight(1f).field().clickable(role = Role.Button) { picker = Picker.Date }
+                    Modifier.weight(1f).field().clickable(enabled = !state.busy, role = Role.Button) { showDates = true }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
@@ -118,27 +116,27 @@ internal fun CreateWorkoutScreenContent(
             Box(
                 Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(16.dp))
                     .background(SelectedDayGradient)
-                    .clickable(enabled = !state.submitted, role = Role.Button) { onAction(CreateAction.Save) }
+                    .clickable(enabled = !state.busy, role = Role.Button) { onAction(CreateAction.Save) }
                     .padding(12.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    if (state.dates.size == 1) "Создать тренировку" else "Создать тренировки (${state.dates.size})",
+                    when {
+                        state.submitting -> "Создаём…"
+                        state.dates.size == 1 -> "Создать тренировку"
+                        else -> "Создать тренировки (${state.dates.size})"
+                    },
                     color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp,
                 )
             }
         }
     }
-    when (picker) {
-        Picker.Client -> ClientPicker(state.clients, onDismiss = { picker = null }) {
-            onAction(CreateAction.PickClient(it.relationshipId))
-            picker = null
-        }
-        Picker.Date -> DatePicker(state.date, onDismiss = { picker = null }) {
+    state.picker?.let { ClientPicker(it, onAction) }
+    if (showDates) {
+        DatePicker(state.date, onDismiss = { showDates = false }) {
             onAction(CreateAction.Date(it))
-            picker = null
+            showDates = false
         }
-        null -> Unit
     }
 }
 

@@ -8,11 +8,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -34,7 +34,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import ru.alexbur.fintess_manager.common_presentation.local.ActiveRole
+import ru.alexbur.fintess_manager.common_presentation.session.ActiveRole
 import ru.alexbur.fintess_manager.feature.calendar.presentation.CalendarDay
 import ru.alexbur.fintess_manager.feature.calendar.presentation.WorkoutItem
 import ru.alexbur.fintess_manager.feature.calendar.presentation.WorkoutStatus

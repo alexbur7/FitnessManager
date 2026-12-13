@@ -29,7 +29,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import ru.alexbur.fintess_manager.common_presentation.local.ActiveRole
+import ru.alexbur.fintess_manager.common_presentation.session.ActiveRole
 import ru.alexbur.fintess_manager.feature.calendar.presentation.CalendarAction
 import ru.alexbur.fintess_manager.feature.calendar.presentation.CalendarViewState
 import ru.alexbur.fintess_manager.uikit.AppColors

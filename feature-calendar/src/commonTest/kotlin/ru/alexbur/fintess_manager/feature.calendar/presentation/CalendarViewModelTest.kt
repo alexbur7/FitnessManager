@@ -1,18 +1,5 @@
 package ru.alexbur.fintess_manager.feature.calendar.presentation
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
-import ru.alexbur.fintess_manager.common_presentation.error_handler.FitnessManagerErrorHandler
-import ru.alexbur.fintess_manager.common_presentation.mvi.ShowSnackBar
-import ru.alexbur.fintess_manager.feature.calendar.domain.interactor.CalendarInteractor
-import ru.alexbur.fintess_manager.feature.calendar.domain.models.Appointment
-import ru.alexbur.fintess_manager.feature.calendar.domain.repository.CalendarRepository
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -21,16 +8,44 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
+import ru.alexbur.fintess_manager.common_presentation.error_handler.FitnessManagerErrorHandler
+import ru.alexbur.fintess_manager.common_presentation.mvi.ShowSnackBar
+import ru.alexbur.fintess_manager.common_presentation.session.ActiveRole
+import ru.alexbur.fintess_manager.feature.calendar.domain.interactor.CalendarInteractor
+import ru.alexbur.fintess_manager.feature.calendar.domain.models.Appointment
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CalendarViewModelTest {
     private val requests = mutableListOf<Continuation<List<Appointment>>>()
     private val errors = mutableListOf<Throwable>()
 
-    private val repository = object : CalendarRepository {
+    private val mondays = mutableListOf<LocalDate>()
+    private val session = TestSession()
+    private val repository = object : TestCalendarRepository() {
         // Моделируем ответ, который приходит даже после отмены запроса.
-        override suspend fun getAppointments(startDate: String, endDate: String): List<Appointment> =
-            suspendCoroutine { requests.add(it) }
+        override suspend fun getAppointments(
+            startDate: LocalDate,
+            endDate: LocalDate,
+            role: ActiveRole,
+            timeZone: String,
+        ): List<Appointment> {
+            mondays.add(startDate)
+            assertEquals(startDate.plus(6, DateTimeUnit.DAY), endDate)
+            assertEquals(session.role.value, role)
+            assertEquals(session.timeZone, timeZone)
+            return suspendCoroutine { requests.add(it) }
+        }
     }
 
     private val errorHandler = object : FitnessManagerErrorHandler {
@@ -43,7 +58,7 @@ class CalendarViewModelTest {
     private fun calendarTest(block: TestScope.(CalendarViewModel) -> Unit) = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
-            val model = CalendarViewModel(CalendarInteractor(repository), errorHandler)
+            val model = CalendarViewModel(CalendarInteractor(repository, session), errorHandler)
             runCurrent()
             block(model)
         } finally {
@@ -104,11 +119,26 @@ class CalendarViewModelTest {
         assertEquals("Кардио", model.viewState.value.workouts.single().title)
     }
 
+    @Test
+    fun `old role cannot overwrite the selected participant`() = calendarTest { model ->
+        session.role.value = ActiveRole.Client
+        runCurrent()
+        val day = model.viewState.value.selectedDayNumber
+        requests[1].resume(listOf(appointment(day), appointment(day).copy(id = 2L, trainerName = "Другой тренер")))
+        runCurrent()
+        requests[0].resume(emptyList())
+        runCurrent()
+        assertEquals(ActiveRole.Client, model.viewState.value.role)
+        assertEquals(listOf("Тренер", "Другой тренер"), model.viewState.value.workouts.map { it.participant })
+    }
+
     private fun appointment(dayNumber: Int) = Appointment(
         id = 1L,
-        dayNumber = dayNumber,
+        date = (0..6).map { mondays.last().plus(it, DateTimeUnit.DAY) }.first { it.dayOfMonth == dayNumber },
+        relationshipId = "r1",
+        trainerName = "Тренер",
         time = "09:00",
-        duration = "60 мин",
+        endTime = "10:00",
         title = "Кардио",
         clientName = "Клиент",
         status = Appointment.Status.ACTIVE,

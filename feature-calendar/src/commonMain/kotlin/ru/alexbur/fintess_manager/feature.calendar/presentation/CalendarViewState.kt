@@ -1,8 +1,8 @@
 package ru.alexbur.fintess_manager.feature.calendar.presentation
 
 import androidx.compose.runtime.Immutable
-import ru.alexbur.fintess_manager.common_presentation.local.ActiveRole
 import ru.alexbur.fintess_manager.common_presentation.mvi.ViewState
+import ru.alexbur.fintess_manager.common_presentation.session.ActiveRole
 
 @Immutable
 internal data class CalendarViewState(

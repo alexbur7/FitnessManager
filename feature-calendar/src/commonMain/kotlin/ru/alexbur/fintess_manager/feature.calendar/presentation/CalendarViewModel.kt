@@ -7,7 +7,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
 import kotlinx.datetime.DateTimeUnit
@@ -19,18 +18,18 @@ import kotlinx.datetime.toLocalDateTime
 import ru.alexbur.fintess_manager.common_presentation.EventFlow
 import ru.alexbur.fintess_manager.common_presentation.MutableEventFlow
 import ru.alexbur.fintess_manager.common_presentation.error_handler.FitnessManagerErrorHandler
-import ru.alexbur.fintess_manager.common_presentation.local.ActiveRole
 import ru.alexbur.fintess_manager.common_presentation.mvi.Navigation
-import ru.alexbur.fintess_manager.feature.calendar.domain.interactor.WeeklySchedule
+import ru.alexbur.fintess_manager.common_presentation.session.ActiveRole
+import ru.alexbur.fintess_manager.feature.calendar.domain.interactor.CalendarInteractor
 import ru.alexbur.fintess_manager.feature.calendar.domain.models.Appointment
 
 internal class CalendarViewModel(
-    private val interactor: WeeklySchedule,
+    private val interactor: CalendarInteractor,
     private val errorHandler: FitnessManagerErrorHandler,
     selection: CalendarSelection = CalendarSelection(),
 ) : ViewModel() {
 
-    private val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+    private val today = Clock.System.now().toLocalDateTime(TimeZone.of(interactor.timeZone)).date
     private var monday = today.minus(today.dayOfWeek.ordinal, DateTimeUnit.DAY)
 
     private fun buildWeekDays(weekMonday: LocalDate): List<CalendarDay> = (0..6).map { i ->
@@ -60,7 +59,12 @@ internal class CalendarViewModel(
     private var appointmentsJob: Job? = null
 
     init {
-        loadAppointments()
+        viewModelScope.launch {
+            interactor.role.collect { role ->
+                _viewState.value = _viewState.value.copy(role = role)
+                showWeek(monday, _viewState.value.selectedDayNumber)
+            }
+        }
         viewModelScope.launch {
             selection.dates.collect { date ->
                 showWeek(date.minus(date.dayOfWeek.ordinal, DateTimeUnit.DAY), date.dayOfMonth)
@@ -111,20 +115,19 @@ internal class CalendarViewModel(
 
     private fun loadAppointments() {
         appointmentsJob?.cancel()
-        val start = monday.toString()
-        val end = monday.plus(6, DateTimeUnit.DAY).toString()
+        val role = _viewState.value.role ?: return
+        val start = monday
         appointmentsJob = viewModelScope.launch {
-            interactor.observeWeek(start, end)
-                .catch { error ->
-                    ensureActive()
-                    _viewState.value = _viewState.value.copy(isLoading = false, isError = true)
-                    _viewEvent.send(errorHandler.handleError(error))
-                }
-                .collect { week ->
-                    ensureActive()
-                    allAppointments = week.appointments
-                    updateStateForDay(_viewState.value.selectedDayNumber, week.role)
-                }
+            val result = interactor.week(start, role)
+            ensureActive()
+            if (role != interactor.role.value) return@launch
+            result.onSuccess { appointments ->
+                allAppointments = appointments
+                updateStateForDay(_viewState.value.selectedDayNumber)
+            }.onFailure { error ->
+                _viewState.value = _viewState.value.copy(isLoading = false, isError = true)
+                _viewEvent.send(errorHandler.handleError(error))
+            }
         }
     }
 
@@ -136,17 +139,20 @@ internal class CalendarViewModel(
         }
     }
 
-    private fun updateStateForDay(dayNumber: Int, role: ActiveRole? = _viewState.value.role) {
-        val filtered = allAppointments.orEmpty().filter { it.dayNumber == dayNumber }
-        val day = _viewState.value.days.find { it.number == dayNumber }
+    private fun updateStateForDay(dayNumber: Int) {
+        val state = _viewState.value
+        val index = state.days.indexOfFirst { it.number == dayNumber }
+        if (index < 0) return
+        val date = monday.plus(index, DateTimeUnit.DAY)
+        val filtered = allAppointments.orEmpty().filter { it.date == date }
+        val day = state.days[index]
         _viewState.value = _viewState.value.copy(
             selectedDayNumber = dayNumber,
-            role = role,
-            workouts = filtered.map { it.toWorkoutItem(role) },
+            workouts = filtered.map { it.toWorkoutItem(state.role) },
             sectionTitle = buildSectionTitle(
                 count = filtered.size,
-                isToday = day?.isToday ?: false,
-                dayName = day?.name.orEmpty(),
+                isToday = day.isToday,
+                dayName = day.name,
             ),
             isLoading = false,
         )
@@ -165,9 +171,9 @@ internal class CalendarViewModel(
 
     private fun Appointment.toWorkoutItem(role: ActiveRole?) = WorkoutItem(
         time = time,
-        duration = duration,
+        duration = endTime,
         title = title,
-        participant = if (role == ActiveRole.Client) trainerName.orEmpty() else clientName,
+        participant = if (role == ActiveRole.Client) trainerName else clientName,
         status = when (status) {
             Appointment.Status.ACTIVE -> WorkoutStatus.Active
             Appointment.Status.SOON -> WorkoutStatus.Soon

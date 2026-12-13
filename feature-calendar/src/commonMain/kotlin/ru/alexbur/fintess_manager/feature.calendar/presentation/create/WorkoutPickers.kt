@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.Text
 import androidx.compose.material.TextButton
 import androidx.compose.runtime.*
@@ -22,8 +23,8 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
 import ru.alexbur.fintess_manager.common_presentation.AvatarGradient
-import ru.alexbur.fintess_manager.common_presentation.local.ClientOption
 import ru.alexbur.fintess_manager.common_presentation.utils.computeAvatarGradient
+import ru.alexbur.fintess_manager.feature.calendar.domain.models.ClientOption
 import ru.alexbur.fintess_manager.feature.calendar.presentation.weekDays
 import ru.alexbur.fintess_manager.uikit.AppColors
 
@@ -52,18 +53,37 @@ private fun PickerDialog(title: String, onDismiss: () -> Unit, content: @Composa
 }
 
 @Composable
-internal fun ClientPicker(clients: List<ClientOption>, onDismiss: () -> Unit, onPick: (ClientOption) -> Unit) {
-    var search by remember { mutableStateOf("") }
-    val matches = clients.filter { it.name.contains(search.trim(), ignoreCase = true) }
-    PickerDialog("Выберите клиента", onDismiss) {
-        Input(search, "Поиск клиентов", "Поиск клиентов…", Modifier.fillMaxWidth().field()) { search = it }
-        if (matches.isEmpty()) {
-            Text(if (clients.isEmpty()) "Пока нет клиентов" else "Никого не нашли", color = AppColors.TextSecondary)
+internal fun ClientPicker(state: ClientPickerState, onAction: (CreateAction) -> Unit) {
+    PickerDialog("Выберите клиента", { onAction(CreateAction.ClosePicker) }) {
+        Input(state.query, "Поиск клиентов", "Поиск клиентов…", Modifier.fillMaxWidth().field()) {
+            onAction(CreateAction.Search(it))
         }
         LazyColumn(Modifier.weight(1f, fill = false)) {
-            items(matches, key = { it.relationshipId }) { client ->
-                Box(Modifier.fillMaxWidth().clickable(role = Role.Button) { onPick(client) }.padding(vertical = 10.dp)) {
+            items(state.clients, key = { it.relationshipId }) { client ->
+                Box(
+                    Modifier.fillMaxWidth()
+                        .clickable(role = Role.Button) { onAction(CreateAction.PickClient(client.relationshipId)) }
+                        .padding(vertical = 10.dp),
+                ) {
                     ClientRow(client)
+                }
+            }
+            item {
+                when {
+                    state.loading -> CircularProgressIndicator(Modifier.size(24.dp), color = AppColors.Purple)
+                    state.error != null -> Column {
+                        Text(state.error, color = AppColors.GradientRedOrangeStart)
+                        TextButton(onClick = { onAction(CreateAction.LoadPage) }) {
+                            Text("Повторить", color = AppColors.TextPrimary)
+                        }
+                    }
+                    state.clients.isEmpty() -> Text(
+                        if (state.query.isBlank()) "Пока нет клиентов" else "Никого не нашли",
+                        color = AppColors.TextSecondary,
+                    )
+                    state.hasMore -> TextButton(onClick = { onAction(CreateAction.LoadPage) }) {
+                        Text("Загрузить ещё", color = AppColors.TextPrimary)
+                    }
                 }
             }
         }

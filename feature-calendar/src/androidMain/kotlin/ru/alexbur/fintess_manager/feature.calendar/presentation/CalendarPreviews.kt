@@ -3,8 +3,8 @@ package ru.alexbur.fintess_manager.feature.calendar.presentation
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import kotlinx.datetime.LocalDate
-import ru.alexbur.fintess_manager.common_presentation.local.ActiveRole
-import ru.alexbur.fintess_manager.common_presentation.local.ClientOption
+import ru.alexbur.fintess_manager.common_presentation.session.ActiveRole
+import ru.alexbur.fintess_manager.feature.calendar.domain.models.ClientOption
 import ru.alexbur.fintess_manager.feature.calendar.presentation.content.CalendarScreenContent
 import ru.alexbur.fintess_manager.feature.calendar.presentation.create.CreateWorkoutScreenContent
 import ru.alexbur.fintess_manager.feature.calendar.presentation.create.CreateWorkoutState
@@ -34,8 +34,7 @@ private fun SchedulePreview(role: ActiveRole) {
 private fun FormPreview() {
     val state = CreateWorkoutState(
         date = LocalDate(2026, 6, 26),
-        clients = listOf(ClientOption("1", "Мария Козлова", 5)),
-        selectedId = "1",
+        client = ClientOption("1", "Мария Козлова", 5),
         title = "Кардио + растяжка",
         time = "1130",
     )

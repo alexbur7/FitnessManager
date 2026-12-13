@@ -8,6 +8,7 @@ internal data class Appointment(
     val title: String,
     val clientName: String,
     val status: Status,
+    val trainerName: String? = null,
 ) {
     enum class Status {
         ACTIVE,

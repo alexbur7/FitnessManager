@@ -40,4 +40,5 @@ include(
     ":feature-login",
     ":feature-calendar",
     ":feature-clients",
+    ":feature-progress",
 )

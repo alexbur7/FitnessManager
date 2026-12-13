@@ -52,13 +52,11 @@ kotlin {
             implementation(libs.kotlinx.serialization.core)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.kotlinx.datetime)
-            implementation(libs.multiplatform.settings)
-            implementation(libs.multiplatform.settings.no.arg)
             implementation(libs.lifecycle.viewmodel.compose)
 
             // Network
             implementation(libs.ktor.client.core)
-            implementation(libs.ktor.client.mock)
+            implementation(project(":mock-api"))
             implementation(libs.ktor.client.serialization)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.client.logging)

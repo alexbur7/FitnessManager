@@ -10,8 +10,11 @@ import ru.alexbur.fintess_manager.feature.clients.di.clientsModule
 import ru.alexbur.fintess_manager.feature.login.di.loginModule
 import ru.alexbur.fintess_manager.network.di.apiModule
 
-fun initKoin(appDeclaration: KoinAppDeclaration = {}) = startKoin {
-    modules(apiModule, baseModule, presentationModule)
+fun initKoin(
+    apiMode: FitnessApiMode = FitnessApiMode.Mock,
+    appDeclaration: KoinAppDeclaration = {},
+) = startKoin {
+    modules(apiModule, baseModule, presentationModule, fitnessTransport(apiMode))
     modules(
         loginModule,
         calendarModule,

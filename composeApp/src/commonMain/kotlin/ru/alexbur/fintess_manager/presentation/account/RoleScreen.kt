@@ -24,8 +24,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.serialization.Serializable
 import org.jetbrains.compose.ui.tooling.preview.Preview
 import org.koin.compose.viewmodel.koinViewModel
-import ru.alexbur.fintess_manager.common_presentation.local.ActiveRole
+import ru.alexbur.fintess_manager.common_presentation.session.ActiveRole
 import ru.alexbur.fintess_manager.common_presentation.mvi.Navigation
+import ru.alexbur.fintess_manager.common_presentation.mvi.ShowSnackBar
+import ru.alexbur.fintess_manager.common_presentation.snackbar.LocalSnackbar
 import ru.alexbur.fintess_manager.navigation.Navigator
 import ru.alexbur.fintess_manager.navigation.Route
 import ru.alexbur.fintess_manager.navigation.ScreenFactory
@@ -39,19 +41,24 @@ internal class RoleScreenFactory : ScreenFactory<RoleRoute> {
     override fun create(navigator: Navigator, route: RoleRoute) {
         val model = koinViewModel<RoleViewModel>()
         val selected by model.selection.collectAsStateWithLifecycle()
+        val busy by model.busy.collectAsStateWithLifecycle()
+        val snackbar = LocalSnackbar.current
         LaunchedEffect(model) {
             model.viewEvent.collect { event ->
+                if (event is ShowSnackBar) snackbar(event.settings)
                 if (event is Navigation) navigator.navigateTo(event.route, event.clearRoute)
             }
         }
-        RoleScreenContent(selected, model::select, model::confirm)
+        RoleScreenContent(selected, model::select, model::confirm, model.roles, busy)
     }
 }
 
 internal val accentGradient = Brush.horizontalGradient(listOf(AppColors.Purple, AppColors.PurpleEnd))
 
 @Composable
-internal fun RoleScreenContent(selected: ActiveRole, onSelect: (ActiveRole) -> Unit, onConfirm: () -> Unit) {
+internal fun RoleScreenContent(selected: ActiveRole, onSelect: (ActiveRole) -> Unit, onConfirm: () -> Unit,
+    roles: List<ActiveRole> = ActiveRole.entries, busy: Boolean = false,
+) {
     BoxWithConstraints(Modifier.fillMaxSize().background(AppColors.BgScreen), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = 520.dp).fillMaxWidth().verticalScroll(rememberScrollState())
@@ -64,7 +71,7 @@ internal fun RoleScreenContent(selected: ActiveRole, onSelect: (ActiveRole) -> U
                 fontSize = 13.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(28.dp))
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                ActiveRole.entries.forEach { role ->
+                roles.forEach { role ->
                     val trainer = role == ActiveRole.Trainer
                     val checked = role == selected
                     val shape = RoundedCornerShape(20.dp)
@@ -72,7 +79,7 @@ internal fun RoleScreenContent(selected: ActiveRole, onSelect: (ActiveRole) -> U
                         Modifier.fillMaxWidth().heightIn(min = 120.dp).clip(shape)
                             .background(if (checked) AppColors.PurpleTabActive else AppColors.BgCard)
                             .border(1.dp, if (checked) AppColors.Purple else AppColors.BgCardBorder, shape)
-                            .selectable(checked, role = Role.RadioButton) { onSelect(role) }.padding(16.dp),
+                            .selectable(checked, enabled = !busy, role = Role.RadioButton) { onSelect(role) }.padding(16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Box(Modifier.size(52.dp).background(AppColors.PurpleTabActive, RoundedCornerShape(14.dp)))
@@ -90,12 +97,13 @@ internal fun RoleScreenContent(selected: ActiveRole, onSelect: (ActiveRole) -> U
             }
             Spacer(Modifier.height(26.dp))
             Button(
-                onClick = onConfirm,
+                onClick = onConfirm, enabled = !busy,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).background(accentGradient, RoundedCornerShape(14.dp)),
                 colors = ButtonDefaults.buttonColors(backgroundColor = Color.Transparent, contentColor = Color.White),
                 elevation = null, shape = RoundedCornerShape(14.dp),
             ) {
-                Text(if (selected == ActiveRole.Trainer) "Продолжить как тренер" else "Продолжить как клиент",
+                if (busy) CircularProgressIndicator(Modifier.size(24.dp), color = Color.White)
+                else Text(if (selected == ActiveRole.Trainer) "Продолжить как тренер" else "Продолжить как клиент",
                     fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
         }

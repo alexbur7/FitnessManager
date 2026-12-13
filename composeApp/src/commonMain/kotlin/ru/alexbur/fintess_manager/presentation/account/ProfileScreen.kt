@@ -26,7 +26,7 @@ import ru.alexbur.fintess_manager.navigation.Route
 import ru.alexbur.fintess_manager.navigation.ScreenFactory
 import org.jetbrains.compose.ui.tooling.preview.Preview
 import org.koin.compose.viewmodel.koinViewModel
-import ru.alexbur.fintess_manager.common_presentation.local.ActiveRole
+import ru.alexbur.fintess_manager.common_presentation.session.ActiveRole
 import ru.alexbur.fintess_manager.uikit.AppColors
 
 private val months = listOf("января", "февраля", "марта", "апреля", "мая", "июня",
@@ -35,7 +35,7 @@ private val months = listOf("января", "февраля", "марта", "а�
 @Composable
 internal fun ProfileScreen(model: ProfileViewModel = koinViewModel()) {
     val state by model.viewState.collectAsStateWithLifecycle()
-    ProfileScreenContent(state, model::changeRole, model::setNotifications, model::save)
+    ProfileScreenContent(state, model::changeRole, model::setNotifications, model::save, model::edit)
 }
 
 @Composable
@@ -43,9 +43,9 @@ internal fun ProfileScreenContent(
     state: ProfileState,
     onChangeRole: () -> Unit,
     onNotify: (Boolean) -> Unit,
-    onSave: (String, String) -> String?,
+    onSave: (String, String) -> Unit,
+    onEdit: (Boolean) -> Unit,
 ) {
-    var editing by rememberSaveable { mutableStateOf(false) }
     val trainer = state.role == ActiveRole.Trainer
     Box(Modifier.fillMaxSize().background(AppColors.BgScreen), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 540.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp)) {
@@ -56,7 +56,7 @@ internal fun ProfileScreenContent(
                 Spacer(Modifier.width(16.dp))
                 Column {
                     Text(state.name, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = AppColors.TextPrimary)
-                    Text("+7 900 123-45-67", fontSize = 13.sp, color = AppColors.TextSecondary)
+                    Text(state.phone, fontSize = 13.sp, color = AppColors.TextSecondary)
                     Spacer(Modifier.height(4.dp))
                     Text(if (trainer) "Тренер" else "Клиент",
                         modifier = Modifier.background(AppColors.PurpleTabActive, RoundedCornerShape(10.dp))
@@ -64,8 +64,8 @@ internal fun ProfileScreenContent(
                         fontSize = 10.sp, fontWeight = FontWeight.Bold, color = AppColors.PurpleEnd)
                 }
             }
-            ProfileSection("РЕЖИМ") {
-                Row(Modifier.fillMaxWidth().toggleable(trainer, role = Role.Switch) { onChangeRole() }
+            if (state.canChangeRole) ProfileSection("РЕЖИМ") {
+                Row(Modifier.fillMaxWidth().toggleable(trainer, enabled = !state.saving, role = Role.Switch) { onChangeRole() }
                     .padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     ProfileSwitch(trainer)
                     Spacer(Modifier.width(12.dp))
@@ -77,23 +77,25 @@ internal fun ProfileScreenContent(
                 }
             }
             ProfileSection("ЛИЧНЫЕ ДАННЫЕ") {
-                Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Изменить личные данные") {
-                    editing = true
+                Column(Modifier.fillMaxWidth().clickable(enabled = !state.saving, role = Role.Button, onClickLabel = "Изменить личные данные") {
+                    onEdit(true)
                 }.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     ProfileValue("ФИО", state.fullName)
                     with(state.birthday) { ProfileValue("ДАТА РОЖДЕНИЯ", "$dayOfMonth ${months[monthNumber - 1]} $year") }
                 }
             }
             ProfileSection("НАСТРОЙКИ") {
-                Row(Modifier.fillMaxWidth().toggleable(state.notifications, role = Role.Switch, onValueChange = onNotify)
+                Row(Modifier.fillMaxWidth().toggleable(state.notifications, enabled = !state.saving, role = Role.Switch, onValueChange = onNotify)
                     .padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Уведомления", Modifier.weight(1f), color = AppColors.TextPrimary, fontSize = 15.sp)
                     ProfileSwitch(state.notifications)
                 }
             }
+            if (state.saving) LinearProgressIndicator(Modifier.fillMaxWidth(), color = AppColors.Purple)
+            if (!state.editing) state.error?.let { Text(it, color = AppColors.GradientRedOrangeStart) }
         }
     }
-    if (editing) EditProfile(state, onSave) { editing = false }
+    if (state.editing) EditProfile(state, onSave) { onEdit(false) }
 }
 
 @Composable
@@ -123,27 +125,25 @@ private fun ProfileValue(label: String, value: String) {
 }
 
 @Composable
-private fun EditProfile(state: ProfileState, onSave: (String, String) -> String?, close: () -> Unit) {
+private fun EditProfile(state: ProfileState, onSave: (String, String) -> Unit, close: () -> Unit) {
     var name by rememberSaveable { mutableStateOf(state.fullName) }
     var birthday by rememberSaveable { mutableStateOf(state.birthday.toString().split("-").reversed().joinToString(".")) }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
     MaterialTheme(colors = darkColors(primary = AppColors.PurpleEnd, surface = AppColors.BgCard)) {
         AlertDialog(onDismissRequest = close, title = { Text("Личные данные") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    OutlinedTextField(name, { name = it }, label = { Text("ФИО") }, singleLine = true)
+                    OutlinedTextField(name, { name = it }, label = { Text("ФИО") }, enabled = !state.saving, singleLine = true)
                     OutlinedTextField(birthday, { birthday = it }, label = { Text("Дата рождения · ДД.ММ.ГГГГ") },
-                        singleLine = true)
-                    error?.let { Text(it, color = AppColors.GradientRedOrangeStart) }
+                        enabled = !state.saving, singleLine = true)
+                    state.error?.let { Text(it, color = AppColors.GradientRedOrangeStart) }
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    error = onSave(name, birthday)
-                    if (error == null) close()
-                }) { Text("Сохранить") }
+                TextButton(enabled = !state.saving, onClick = { onSave(name, birthday) }) {
+                    Text(if (state.saving) "Сохранение…" else "Сохранить")
+                }
             },
-            dismissButton = { TextButton(onClick = close) { Text("Отмена") } },
+            dismissButton = { TextButton(enabled = !state.saving, onClick = close) { Text("Отмена") } },
         )
     }
 }
@@ -151,8 +151,8 @@ private fun EditProfile(state: ProfileState, onSave: (String, String) -> String?
 @Preview
 @Composable
 private fun ProfilePreview() {
-    ProfileScreenContent(ProfileState(ActiveRole.Trainer, "Петров Иван Сергеевич", LocalDate(1990, 3, 15), true),
-        {}, {}, { _, _ -> null })
+    ProfileScreenContent(ProfileState(ActiveRole.Trainer, "Петров Иван Сергеевич", LocalDate(1990, 3, 15), true, "", true),
+        {}, {}, { _, _ -> }, {})
 }
 
 @Serializable

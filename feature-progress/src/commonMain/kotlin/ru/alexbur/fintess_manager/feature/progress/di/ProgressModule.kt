@@ -1,5 +1,6 @@
 package ru.alexbur.fintess_manager.feature.progress.di
 
+import ru.alexbur.fintess_manager.common_presentation.session.RoleProvider
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
@@ -20,5 +21,8 @@ val progressModule = module {
     factoryOf(::ProgressMapper)
     factoryOf(::ProgressRepositoryImpl) { bind<ProgressRepository>() }
     factoryOf(::ProgressInteractor)
-    viewModel { ProgressViewModel(get(), get()) { Clock.System.todayIn(TimeZone.currentSystemDefault()) } }
+    viewModel {
+        val session = get<RoleProvider>()
+        ProgressViewModel(get(), get()) { Clock.System.todayIn(TimeZone.of(session.timeZone)) }
+    }
 }

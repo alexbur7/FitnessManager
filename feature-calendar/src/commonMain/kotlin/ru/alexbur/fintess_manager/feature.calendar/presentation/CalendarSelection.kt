@@ -1,15 +1,14 @@
 package ru.alexbur.fintess_manager.feature.calendar.presentation
 
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.datetime.LocalDate
 
-// Результат формы должен дождаться восстановления календаря при возврате из № 07.
+// Обе операции выполняются на главном потоке. Дату забирает только видимый календарь.
 internal class CalendarSelection {
-    private val results = Channel<LocalDate>(Channel.CONFLATED)
-    val dates = results.receiveAsFlow()
+    private var pending: LocalDate? = null
 
     fun show(date: LocalDate) {
-        results.trySend(date)
+        pending = date
     }
+
+    fun take(): LocalDate? = pending.also { pending = null }
 }

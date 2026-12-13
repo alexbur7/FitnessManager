@@ -26,7 +26,7 @@ import ru.alexbur.fintess_manager.feature.calendar.domain.models.Appointment
 internal class CalendarViewModel(
     private val interactor: CalendarInteractor,
     private val errorHandler: FitnessManagerErrorHandler,
-    selection: CalendarSelection = CalendarSelection(),
+    private val selection: CalendarSelection = CalendarSelection(),
 ) : ViewModel() {
 
     private val today = Clock.System.now().toLocalDateTime(TimeZone.of(interactor.timeZone)).date
@@ -65,11 +65,11 @@ internal class CalendarViewModel(
                 showWeek(monday, _viewState.value.selectedDayNumber)
             }
         }
-        viewModelScope.launch {
-            selection.dates.collect { date ->
-                showWeek(date.minus(date.dayOfWeek.ordinal, DateTimeUnit.DAY), date.dayOfMonth)
-            }
-        }
+    }
+
+    fun onResume() {
+        val date = selection.take() ?: return
+        showWeek(date.minus(date.dayOfWeek.ordinal, DateTimeUnit.DAY), date.dayOfMonth)
     }
 
     fun obtainAction(action: CalendarAction) {

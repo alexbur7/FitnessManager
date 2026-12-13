@@ -99,6 +99,7 @@ class WorkoutFlowTest {
     fun newYearSelectionAndSuccessfulCreationReloadTheCalendar() = withForm {
         val calendar = CalendarViewModel(interactor, handler, selection)
         selection.show(LocalDate.parse("2026-12-31"))
+        calendar.onResume()
         runCurrent()
         calendar.obtainAction(CalendarAction.DaySelected(1))
         calendar.obtainAction(CalendarAction.CreateWorkout)
@@ -118,7 +119,25 @@ class WorkoutFlowTest {
         assertEquals("09:00", draft.startTime)
         assertEquals("Europe/Moscow", draft.timeZone)
         assertEquals("a", draft.relationshipId)
+        calendar.onResume()
+        runCurrent()
         assertEquals(9, calendar.viewState.value.selectedDayNumber)
+    }
+
+    @Test
+    fun onlyResumedCalendarReceivesCreatedWorkoutDateAfterRoleChanges() = withForm {
+        val hidden = CalendarViewModel(interactor, handler, selection)
+        val active = CalendarViewModel(interactor, handler, selection)
+        runCurrent()
+        val previous = hidden.viewState.value
+        selection.show(LocalDate.parse("2027-03-09"))
+        runCurrent()
+        active.onResume()
+        hidden.onResume()
+        runCurrent()
+        assertEquals(previous, hidden.viewState.value)
+        assertEquals(9, active.viewState.value.selectedDayNumber)
+        assertNull(selection.take())
     }
 
     @Test

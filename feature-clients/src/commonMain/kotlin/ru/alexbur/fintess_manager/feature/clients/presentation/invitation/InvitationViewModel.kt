@@ -47,6 +47,7 @@ internal data object Connected : ViewEvent()
 internal class InvitationViewModel(
     private val interactor: RelationshipsInteractor,
     private val errorHandler: FitnessManagerErrorHandler,
+    private val timeZone: TimeZone = TimeZone.currentSystemDefault(),
 ) : ViewModel() {
     private val state = MutableStateFlow<InvitationState>(InvitationState.Hidden)
     val viewState = state.asStateFlow()
@@ -147,7 +148,7 @@ internal class InvitationViewModel(
     }
 
     private fun Invitation.toState(): InvitationState.Invite {
-        val days = Clock.System.todayIn(TimeZone.currentSystemDefault()).daysUntil(expiresOn)
+        val days = Clock.System.todayIn(timeZone).daysUntil(expiresOn)
         val validity = when {
             days < 0 -> "Срок действия истёк"
             days == 0 -> "Действителен до конца дня"

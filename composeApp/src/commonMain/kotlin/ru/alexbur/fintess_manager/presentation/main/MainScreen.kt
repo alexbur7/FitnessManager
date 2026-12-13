@@ -50,25 +50,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.currentBackStackEntryAsState
 import org.koin.compose.viewmodel.koinViewModel
-import ru.alexbur.fintess_manager.common_presentation.local.ActiveRole
-import ru.alexbur.fintess_manager.data.local.today
+import ru.alexbur.fintess_manager.common_presentation.session.ActiveRole
 import ru.alexbur.fintess_manager.feature.calendar.presentation.CreateWorkoutRoute
 import ru.alexbur.fintess_manager.feature.clients.presentation.detail.ClientTrainingsRoute
 import ru.alexbur.fintess_manager.feature.clients.presentation.trainers.*
 import ru.alexbur.fintess_manager.feature.progress.presentation.*
 import ru.alexbur.fintess_manager.presentation.account.ProfileRoute
 import ru.alexbur.fintess_manager.presentation.account.ProfileScreenFactory
-import ru.alexbur.fintess_manager.presentation.app.AppViewModel
 import ru.alexbur.fintess_manager.presentation.factory.create
 
 @Composable
-internal fun MainScreen(viewModel: AppViewModel = koinViewModel()) {
+internal fun MainScreen(viewModel: MainViewModel = koinViewModel()) {
     val role by viewModel.role.collectAsStateWithLifecycle()
-    role?.let { active -> key(active) { RoleTabs(active) } }
+    role?.let { active -> key(active) { RoleTabs(active, viewModel::currentDate) } }
 }
 
 @Composable
-private fun RoleTabs(role: ActiveRole) {
+private fun RoleTabs(role: ActiveRole, currentDate: () -> String) {
     var currentTab by rememberSaveable { mutableStateOf(BottomNavTab.Schedule) }
     var createWorkout by rememberSaveable { mutableStateOf(false) }
     ActiveTabContent(currentTab) { tab ->
@@ -119,7 +117,7 @@ private fun RoleTabs(role: ActiveRole) {
             LaunchedEffect(tab, createWorkout) {
                 if (tab == BottomNavTab.Schedule && createWorkout) {
                     createWorkout = false
-                    controller.navigate(CreateWorkoutRoute(today().toString())) { launchSingleTop = true }
+                    controller.navigate(CreateWorkoutRoute(currentDate())) { launchSingleTop = true }
                 }
             }
         }

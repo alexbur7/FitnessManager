@@ -34,6 +34,7 @@ include(
 
     ":core",
     ":network",
+    ":mock-api",
     ":navigation",
     ":common-presentation",
 

@@ -1,5 +1,7 @@
 package ru.alexbur.fintess_manager.feature.clients.di
 
+import ru.alexbur.fintess_manager.common_presentation.session.RoleProvider
+import kotlinx.datetime.TimeZone
 import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.viewModel
@@ -51,12 +53,15 @@ val clientsModule = module {
     factoryOf(::TrainersInteractor)
     factoryOf(::RelationshipsInteractor)
     viewModelOf(::ClientsViewModel)
-    viewModelOf(::InvitationViewModel)
+    viewModel { InvitationViewModel(get(), get(), TimeZone.of(get<RoleProvider>().timeZone)) }
     viewModelOf(::TrainersViewModel)
     viewModel { parameters ->
         val relationshipId = parameters.get<String>()
         val trainerProfile = parameters.get<Boolean>()
         val repository = if (trainerProfile) get<TrainersRepository>() else get<ClientTrainingsRepository>()
-        ClientTrainingsViewModel(relationshipId, ClientTrainingsInteractor(repository), get(), trainerProfile)
+        ClientTrainingsViewModel(
+            relationshipId, ClientTrainingsInteractor(repository), get(), trainerProfile,
+            TimeZone.of(get<RoleProvider>().timeZone),
+        )
     }
 }

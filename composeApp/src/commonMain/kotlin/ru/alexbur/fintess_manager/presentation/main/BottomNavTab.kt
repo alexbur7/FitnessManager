@@ -1,6 +1,6 @@
 package ru.alexbur.fintess_manager.presentation.main
 
-import ru.alexbur.fintess_manager.common_presentation.local.ActiveRole
+import ru.alexbur.fintess_manager.common_presentation.session.ActiveRole
 
 internal enum class BottomNavTab(val label: String) {
     Schedule("Расписание"),

@@ -26,7 +26,6 @@ kotlin {
 
         commonMain.dependencies {
             implementation(libs.kotlinx.coroutines.core)
-            implementation(libs.kotlinx.serialization.core)
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.material)

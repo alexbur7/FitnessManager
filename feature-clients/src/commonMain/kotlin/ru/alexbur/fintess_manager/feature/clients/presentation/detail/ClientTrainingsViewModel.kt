@@ -30,11 +30,12 @@ internal class ClientTrainingsViewModel(
     private val interactor: ClientTrainingsInteractor,
     private val errorHandler: FitnessManagerErrorHandler,
     trainerProfile: Boolean = false,
+    private val timeZone: TimeZone = TimeZone.currentSystemDefault(),
 ) : ViewModel() {
 
     private val dayNames = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
 
-    private val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+    private val today = Clock.System.now().toLocalDateTime(timeZone).date
     private val monday = today.minus(today.dayOfWeek.ordinal, DateTimeUnit.DAY)
 
     // Без NextWeek/PreviousWeek (см. plan.md) неделя фиксирована на момент создания ViewModel.

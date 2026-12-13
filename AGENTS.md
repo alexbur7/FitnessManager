@@ -2,6 +2,13 @@
 
 Инструкции для работы во всём репозитории. FitnessManager — приложение для тренера на Android и iOS. Интерфейс на русском языке. Общий код и UI написаны на Kotlin Multiplatform и Compose Multiplatform.
 
+## Обязательное правило для новых экранов и функций
+
+- Все новые экраны и функции разрабатывай и проверяй только с моком сервера. Сначала опиши или уточни HTTP-контракт в [docs/api-requirements.md](docs/api-requirements.md), затем реализуй соответствующий маршрут в `:mock-api` через Ktor `MockEngine`.
+- Единственная точка подмены — HTTP-транспорт в DI приложения. Используй общий `HttpClient` с квалификатором `named("fitness")`. При подключении реального сервера меняется только конфигурация транспорта.
+- Всегда используй настоящую цепочку ViewModel → интерактор → репозиторий → API-клиент, включая DTO, сериализацию, мапперы и обработку ошибок. Не добавляй в эти слои и UI отдельные реализации для мока, ветвления по режиму, демонстрационные данные или локальные хранилища вместо запросов. Все данные и поведение мокового сервера держи в `:mock-api`.
+- Проверяй через HTTP-контракт успешные ответы, пустые результаты и ошибки. Для операций записи проверяй результат повторным чтением через API.
+
 ## Навыки проекта
 
 - При переносе макета из Figma в код прочитай [figma-design-to-code](.agents/skills/figma-design-to-code/SKILL.md) до вызова `get_design_context`. Сверяй результат с макетом и используй существующие компоненты и цвета проекта.
@@ -21,6 +28,8 @@
 | --- | --- |
 | `:composeApp` | Сборка приложения, `di/Koin.kt`, корневой `App`, вкладки `MainScreen`, графы в `presentation/factory` и реализация `Navigator`. |
 | `:feature-calendar` | Недельное расписание, переключение недель и фильтрация по дню. |
+| `:feature-progress` | Прогресс клиента, история веса и график. |
+| `:mock-api` | Мок сервера для разработки, обработчики HTTP-запросов и их данные. |
 | `:feature-clients` | Список с пагинацией в `presentation/list`, карточка клиента и тренировки по дням в `presentation/detail`. |
 | `:feature-login` | Вход по телефону и одноразовому коду. В Koin подключён `LoginRepositoryImpl`, хотя в модуле есть и мок. |
 | `:navigation` | Контракты `Route`, `ScreenFactory<T>`, `Navigator`. |
@@ -42,15 +51,15 @@
 
 ### Навигация
 
-- Корневой `AppComposeScreenFactory` регистрирует `LoginRoute` и `MainRoute`. Сейчас `AppViewModel.startDestination` всегда возвращает `MainRoute`. Приложение открывает «Расписание» без проверки токена.
+- После `GET /me` корневой `AppViewModel` выбирает `RoleRoute` для первого выбора роли или `MainRoute` для действующей роли. Смена роли вступает в силу после успешного `PATCH /me`. Роль и часовой пояс доступны через `RoleProvider`.
 - У «Расписания» и «Клиентов» собственные `NavHost` и `NavController`. `ActiveTabContent` оставляет в композиции только текущую вкладку. `rememberSaveableStateHolder` сохраняет состояние остальных, чтобы системная кнопка «Назад» не меняла скрытый стек. Регистрация экрана только в корневом графе не сделает его доступным через навигатор вкладки.
-- `ClientsRoute` и `ClientTrainingsRoute` зарегистрированы вместе в `ClientsComposeScreenFactory`. Вкладки «Тренировки» и «Профиль» видны в нижнем меню, но их содержимое в `MainScreen.kt` пока не подключено.
+- `ClientsRoute` и `ClientTrainingsRoute` зарегистрированы вместе в `ClientsComposeScreenFactory`. Вкладка «Тренировки» тренера открывает форму создания в графе расписания. Клиенту доступны «Тренеры» и «Прогресс». При переключении роли в «Профиле» стеки вкладок создаются заново.
 
 ## Данные и поведение
 
 - В модуле `:network` адрес локального HTTP-сервера задан в `KtorModule.kt` в функции `provideBaseUrl()`. При смене хоста проверь `composeApp/src/androidMain/res/xml/network_security_config.xml` и доступность сервера с устройства. Сервер в этот репозиторий не входит.
 - `ApiResponseSerializer` и `ApiConverter` разбирают оболочку `data` или `error`. В API модуля запрашивай через `.body()` DTO содержимого `data`. Ошибка сервера преобразуется в `ErrorModel`.
-- После входа `PreferenceMediator` сохраняет токены через Multiplatform Settings. В `KtorModule.kt` включён `LogLevel.ALL`. Удаляй из публикуемых логов телефоны, коды входа, токены и данные клиентов.
+- После входа `PreferenceMediator` сохраняет токены через Multiplatform Settings. Не логируй тела запросов и ответов с телефонами, кодами входа, токенами и данными клиентов.
 - Календарь запрашивает через `POST calendar/appointments` неделю с понедельника по воскресенье и фильтрует результат локально. Карточка клиента запрашивает тренировки отдельно за выбранную дату в формате `YYYY-MM-DD`. При быстрой смене дня проверяй, что поздний ответ не подменяет текущий выбор.
 - Список `GET relationships/clients` использует `limit` и `offset`. Сохраняй цепочку `relationships_id` → `relationshipsId` → `ClientItem.id` → `ClientTrainingsRoute.relationshipId`. Этот же идентификатор нужен для запросов карточки, тренировок и стабильного цвета аватара через `computeAvatarGradient`.
 
@@ -63,13 +72,13 @@
 ./gradlew :composeApp:assembleDebug
 
 # Тесты из commonTest на Android JVM
-./gradlew :composeApp:testDebugUnitTest :feature-calendar:testDebugUnitTest :feature-clients:testDebugUnitTest :common-presentation:testDebugUnitTest
+./gradlew :composeApp:testDebugUnitTest :feature-calendar:testDebugUnitTest :feature-clients:testDebugUnitTest :common-presentation:testDebugUnitTest :feature-progress:testDebugUnitTest :mock-api:testDebugUnitTest
 
 # Компиляция Kotlin для симулятора iOS на Mac с Apple Silicon и Xcode
 ./gradlew :composeApp:compileKotlinIosSimulatorArm64
 
 # Тесты из commonTest на симуляторе iOS
-./gradlew :composeApp:iosSimulatorArm64Test :feature-calendar:iosSimulatorArm64Test :feature-clients:iosSimulatorArm64Test :common-presentation:iosSimulatorArm64Test
+./gradlew :composeApp:iosSimulatorArm64Test :feature-calendar:iosSimulatorArm64Test :feature-clients:iosSimulatorArm64Test :common-presentation:iosSimulatorArm64Test :feature-progress:iosSimulatorArm64Test :mock-api:iosSimulatorArm64Test
 ```
 
 Для запуска iOS открой `iosApp/iosApp.xcodeproj`. При сборке Xcode вызывает `:composeApp:embedAndSignAppleFrameworkForXcode` для фреймворка `ComposeApp`.

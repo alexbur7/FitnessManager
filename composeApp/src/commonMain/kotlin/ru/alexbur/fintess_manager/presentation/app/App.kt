@@ -3,6 +3,12 @@ package ru.alexbur.fintess_manager.presentation.app
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material.Button
+import androidx.compose.material.Text
+import androidx.compose.material.CircularProgressIndicator
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ru.alexbur.fintess_manager.uikit.AppColors
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Scaffold
 import androidx.compose.material.SnackbarHost
@@ -36,19 +42,29 @@ internal fun App(
         CompositionLocalProvider(LocalSnackbar provides showSnackbar) {
             Scaffold(
                 modifier = Modifier.fillMaxWidth(),
+                backgroundColor = AppColors.BgScreen,
                 snackbarHost = {
                     Box(modifier = Modifier.fillMaxSize()) {
                         SnackbarHost(snackbarHostState, Modifier.align(Alignment.TopCenter))
                     }
                 }
             ) {
-                val navController = rememberNavController()
-                val navigator = rememberNavigator(navController)
-                NavHost(
-                    navController = navController,
-                    startDestination = viewModel.startDestination
-                ) {
-                    AppComposeScreenFactory(this).create(navigator)
+                val startup by viewModel.startup.collectAsStateWithLifecycle()
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    when (val state = startup) {
+                        StartupState.Loading -> CircularProgressIndicator(color = AppColors.Purple)
+                        StartupState.Failed -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Не удалось загрузить профиль", color = AppColors.TextPrimary)
+                            Button(onClick = viewModel::retry) { Text("Повторить") }
+                        }
+                        is StartupState.Ready -> {
+                            val navController = rememberNavController()
+                            val navigator = rememberNavigator(navController)
+                            NavHost(navController, startDestination = state.start) {
+                                AppComposeScreenFactory(this).create(navigator)
+                            }
+                        }
+                    }
                 }
             }
         }

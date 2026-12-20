@@ -99,10 +99,11 @@ internal class LoginViewModel(
 
     private fun handleRequestError(error: LoginError, resendAfter: Int?) {
         val current = state.value
-        if (error == LoginError.Delivery && current.showCodeStep) {
+        if (error == LoginError.Delivery) {
             val cooldown = resendAfter ?: DEFAULT_RESEND_SECONDS
             resendAt = now() + cooldown * 1_000L
             state.value = current.copy(
+                email = current.email.trim().lowercase(),
                 challenge = null,
                 otp = "",
                 waitingForReplacement = true,

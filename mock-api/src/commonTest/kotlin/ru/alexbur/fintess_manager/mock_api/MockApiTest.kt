@@ -14,6 +14,7 @@ class MockApiTest {
     private var day = LocalDate(2026, 12, 13)
     private var saved: String? = null
     private var seconds = 0L
+    private var token: String? = null
     private var previousProgress: String? = null
     private fun client() = MockBackend(
         read = { saved }, write = { saved = it }, previousProgress = { previousProgress },
@@ -22,7 +23,10 @@ class MockApiTest {
 
     private suspend fun <T> withClient(block: suspend (HttpClient) -> T): T {
         val http = client()
-        return try { block(http) } finally { http.close() }
+        return try {
+            if (token == null) token = http.signIn()
+            block(http)
+        } finally { http.close() }
     }
 
     private suspend fun HttpClient.call(
@@ -30,6 +34,7 @@ class MockApiTest {
     ): JsonObject {
         val response = request(operation.substringAfter(' ')) {
             method = HttpMethod.parse(operation.substringBefore(' '))
+            if (!operation.startsWith("POST login/")) token?.let { bearerAuth(it) }
             key?.let { header("Idempotency-Key", it) }
             payload?.let {
                 contentType(ContentType.Application.Json)
@@ -38,6 +43,59 @@ class MockApiTest {
         }
         assertEquals(status, response.status.value, operation)
         return response.body()
+    }
+
+    private suspend fun HttpClient.requestOtp(email: String) =
+        call("POST login/get-otp", """{"email":"$email"}""").field("challenge_id")
+
+    private suspend fun HttpClient.verifyOtp(id: String, otp: String, status: Int = 200) =
+        call("POST login/send-otp", """{"challenge_id":"$id","otp":"$otp"}""", status = status)
+
+    private suspend fun HttpClient.signIn() = verifyOtp(requestOtp(DEMO_EMAIL), "012345").field("access_token")
+
+    @Test
+    fun emailChallengeHasCooldownExpiryAndSingleUse() = runTest {
+        val http = client()
+        try {
+            assertEquals("UNAUTHORIZED", assertFailsWith<ErrorModel> { http.call("GET me", status = 401) }.code)
+            assertEquals("ValidationError", assertFailsWith<ErrorModel> {
+                http.call("POST login/get-otp", """{"email":"bad..name@example.com"}""", status = 400)
+            }.code)
+            assertEquals("OTP_DELIVERY_FAILED", assertFailsWith<ErrorModel> {
+                http.call("POST login/get-otp", """{"email":"delivery-failure@example.com"}""", status = 503)
+            }.code)
+            val first = http.call("POST login/get-otp", """{"email":" New@Example.com "}""")
+            assertEquals(300, first.getValue("expires_in").jsonPrimitive.int)
+            assertEquals(60, first.getValue("resend_after").jsonPrimitive.int)
+            val oldId = first.field("challenge_id")
+            assertEquals("OTP_RATE_LIMIT", assertFailsWith<ErrorModel> {
+                http.call("POST login/get-otp", """{"email":"new@example.com"}""", status = 429)
+            }.code)
+            assertEquals("INVALID_OTP", assertFailsWith<ErrorModel> { http.verifyOtp(oldId, "012346", 400) }.code)
+            repeat(3) { assertFailsWith<ErrorModel> { http.verifyOtp(oldId, "012346", 400) } }
+            assertEquals("OTP_RATE_LIMIT", assertFailsWith<ErrorModel> { http.verifyOtp(oldId, "012346", 429) }.code)
+            assertEquals("OTP_RATE_LIMIT", assertFailsWith<ErrorModel> { http.verifyOtp(oldId, "012345", 429) }.code)
+            seconds = 60
+            val id = http.requestOtp("new@example.com")
+            assertNotEquals(oldId, id)
+            assertEquals("OTP_EXPIRED", assertFailsWith<ErrorModel> { http.verifyOtp(oldId, "012345", 400) }.code)
+            assertEquals("ValidationError", assertFailsWith<ErrorModel> { http.verifyOtp(id, "１２３４５６", 400) }.code)
+            token = http.verifyOtp(id, "012345").field("access_token")
+            val account = http.call("GET me")
+            assertEquals("new@example.com", account.field("email"))
+            assertFalse("birth_date" in account)
+            assertEquals(JsonNull, account["active_role"])
+            assertEquals("OTP_EXPIRED", assertFailsWith<ErrorModel> { http.verifyOtp(id, "012345", 400) }.code)
+            assertEquals("OTP_RATE_LIMIT", assertFailsWith<ErrorModel> {
+                http.call("POST login/get-otp", """{"email":"new@example.com"}""", status = 429)
+            }.code)
+            seconds = 3610
+            val expired = http.requestOtp("new@example.com")
+            seconds += 300
+            assertEquals("OTP_EXPIRED", assertFailsWith<ErrorModel> { http.verifyOtp(expired, "012345", 400) }.code)
+        } finally {
+            http.close()
+        }
     }
 
     private suspend fun HttpClient.role(role: String) = call("PATCH me", """{"active_role":"$role"}""")

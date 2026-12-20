@@ -84,8 +84,10 @@ internal class MockBackend(
             val profile = when {
                 state.email == email -> state
                 email == DEMO_EMAIL && state.email == null -> state
-                email == DEMO_EMAIL -> initialData(day)
-                else -> initialData(day).copy(trainer = LocalProfile("", null), client = LocalProfile("", null))
+                email == DEMO_EMAIL -> initialData(day).copy(progress = initialProgress(day))
+                else -> initialData(day).copy(
+                    trainer = LocalProfile("", null), client = LocalProfile("", null), progress = initialProgress(day),
+                )
             }
             val next = profile.copy(email = email, accessToken = token, refreshToken = "mock-refresh-$token")
             write(Json.encodeToString(next))

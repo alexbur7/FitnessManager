@@ -23,13 +23,14 @@ dependencies {
     ktlintClasspath(libs.ktlint.cli)
 }
 
-val ktlintPatterns = listOf(
-    "**/*.kt",
-    "**/*.kts",
-    "!**/build/**",
-    "!**/.gradle/**",
-    "!**/generated/**",
-)
+val ktlintPatterns =
+    listOf(
+        "**/*.kt",
+        "**/*.kts",
+        "!**/build/**",
+        "!**/.gradle/**",
+        "!**/generated/**",
+    )
 
 tasks.register<JavaExec>("ktlintCheck") {
     group = "verification"

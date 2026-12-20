@@ -4,14 +4,14 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.serialization.json.*
 
-private val Snapshot.person get() = if (role == ActiveRole.Client) client else trainer
+private val Snapshot.person get() = if (email == DEMO_EMAIL && role == ActiveRole.Client) client else trainer
 
 internal fun Request.profile() = buildJsonObject {
     val client = data.role == ActiveRole.Client
-    put("id", if (client) "demo-client" else "demo-trainer")
+    put("id", if (data.email != DEMO_EMAIL) "mock-account" else if (client) "demo-client" else "demo-trainer")
     put("full_name", data.person.fullName)
-    put("phone", if (client) "+79001234568" else "+79001234567")
-    put("birth_date", data.person.birthday.toString())
+    put("email", data.email)
+    data.person.birthday?.let { put("birth_date", it.toString()) }
     putJsonArray("roles") { add("trainer"); add("client") }
     put("active_role", data.role?.name?.lowercase())
     put("notifications_enabled", data.person.notifications)
@@ -30,7 +30,7 @@ internal fun Request.patchProfile(): JsonObject {
     }
     val old = data.copy(role = role).person
     val name = if ("full_name" in body) string("full_name").trim().replace(Regex("""\s+"""), " ") else old.fullName
-    if (' ' !in name || name.length > 100) fail(422, "INVALID_FULL_NAME", "Укажите фамилию и имя")
+    if ("full_name" in body && (' ' !in name || name.length > 100)) fail(422, "INVALID_FULL_NAME", "Укажите фамилию и имя")
     val birthday = if ("birth_date" in body) {
         runCatching { LocalDate.parse(string("birth_date")) }.getOrNull()
             ?.takeIf { it.year >= 1900 && it <= today }
@@ -41,14 +41,15 @@ internal fun Request.patchProfile(): JsonObject {
             ?: fail(422, "INVALID_PREFERENCE", "Проверьте настройку уведомлений")
     } ?: old.notifications
     val person = LocalProfile(name, birthday, notifications)
-    data = if (role == ActiveRole.Client) data.copy(role = role, client = person)
+    data = if (data.email == DEMO_EMAIL && role == ActiveRole.Client) data.copy(role = role, client = person)
         else data.copy(role = role, trainer = person)
+    if (data.email != DEMO_EMAIL) return profile()
     data = data.copy(
         clients = data.clients.map {
             if (it.relationshipId != SHARED_ID) it else it.copy(
                 name = data.client.displayName,
                 sinceIso = data.trainers.find { row -> row.relationshipId == SHARED_ID }?.sinceIso,
-                birthdayIso = data.client.birthday.toString(),
+                birthdayIso = data.client.birthday?.toString(),
             )
         },
         trainers = data.trainers.map {

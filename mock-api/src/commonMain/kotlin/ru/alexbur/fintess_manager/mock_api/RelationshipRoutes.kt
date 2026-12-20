@@ -52,7 +52,7 @@ internal fun Request.connect(): JsonObject {
     data = data.copy(
         trainers = data.trainers + TrainerOption(SHARED_ID, data.trainer.displayName, 5, 0, today.toString()),
         clients = data.clients + ClientOption(SHARED_ID, data.client.displayName, 5, today.toString(),
-            data.client.birthday.toString()),
+            data.client.birthday?.toString()),
     )
     return buildJsonObject { put("relationships_id", SHARED_ID) }
 }

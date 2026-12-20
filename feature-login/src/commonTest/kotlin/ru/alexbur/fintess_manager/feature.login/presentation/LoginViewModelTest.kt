@@ -163,6 +163,36 @@ class LoginViewModelTest {
         }
     }
 
+    @Test
+    fun returningToTheSameNormalizedAddressReopensTheExistingChallenge() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val repository = Repository()
+        val model = LoginViewModel(LoginInteractor(repository)) { testScheduler.currentTime }
+        try {
+            model.enterEmail("name@example.com")
+            model.requestCode()
+            runCurrent()
+            advanceTimeBy(15_000)
+            runCurrent()
+            model.changeEmail()
+            model.enterEmail("  NAME@EXAMPLE.COM  ")
+            assertTrue(model.viewState.value.canReturnToCode)
+            model.requestCode()
+            runCurrent()
+
+            assertEquals(listOf("name@example.com"), repository.emails)
+            assertEquals("id-1", model.viewState.value.challenge?.challengeId)
+            assertEquals(45, model.viewState.value.resendSeconds)
+            model.enterOtp("012345")
+            model.confirm()
+            runCurrent()
+            assertEquals(listOf("id-1" to "012345"), repository.codes)
+        } finally {
+            model.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
     private class Repository : LoginRepository {
         val emails = mutableListOf<String>()
         val codes = mutableListOf<Pair<String, String>>()

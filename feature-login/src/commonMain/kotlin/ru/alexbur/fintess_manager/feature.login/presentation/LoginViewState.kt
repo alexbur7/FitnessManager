@@ -9,11 +9,14 @@ internal data class LoginViewState(
     val email: String = "",
     val challenge: GetOtp? = null,
     val otp: String = "",
+    val waitingForReplacement: Boolean = false,
+    val canReturnToCode: Boolean = false,
     val resendSeconds: Int = 0,
     val expired: Boolean = false,
     val busy: Boolean = false,
     val error: LoginError? = null,
 ) {
+    val showCodeStep: Boolean get() = challenge != null || waitingForReplacement
     val canRequestCode: Boolean
         get() = !busy && resendSeconds == 0 && isLoginEmail(email.trim())
     val canConfirm: Boolean get() = !busy && !expired && challenge != null && otp.length == 6

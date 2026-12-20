@@ -129,6 +129,22 @@ class MockApiTest {
         }
     }
 
+    @Test
+    fun newAccountWithoutBirthdayCanConnectAndReadTheClientCard() = runTest {
+        val http = client()
+        try {
+            token = http.verifyOtp(http.requestOtp("new-client@example.com"), "012345").field("access_token")
+            assertFalse("birth_date" in http.call("GET me"))
+            http.role("client")
+            val id = http.call("POST relationships/trainers", link, key = "new-client").field("relationships_id")
+            http.role("trainer")
+            assertEquals(id, http.call("GET relationships/clients/$id").field("relationships_id"))
+            assertTrue(http.call("GET relationships/clients/$id/trainings?date=$day").rows("trainings").isEmpty())
+        } finally {
+            http.close()
+        }
+    }
+
     private suspend fun HttpClient.role(role: String) = call("PATCH me", """{"active_role":"$role"}""")
     private fun JsonObject.field(key: String) = getValue(key).jsonPrimitive.content
     private fun JsonObject.rows(key: String) = getValue(key).jsonArray.map { it.jsonObject }

@@ -25,11 +25,16 @@ internal class LoginViewModel(
     private var timer: Job? = null
     private var resendAt = 0L
     private var expiresAt = 0L
+    private var previousCodeStep: LoginViewState? = null
 
     fun enterEmail(email: String) {
         val current = state.value
-        if (current.challenge == null && !current.busy) {
-            state.value = current.copy(email = email, error = null)
+        if (!current.showCodeStep && !current.busy) {
+            state.value = current.copy(
+                email = email,
+                canReturnToCode = previousCodeStep?.email == email.trim().lowercase(),
+                error = null,
+            )
         }
     }
 
@@ -42,9 +47,11 @@ internal class LoginViewModel(
 
     fun changeEmail() {
         val current = state.value
-        if (current.busy || current.challenge == null) return
+        if (current.busy || !current.showCodeStep) return
         timer?.cancel()
-        state.value = LoginViewState(email = current.email)
+        previousCodeStep = current.takeIf { !it.expired || it.resendSeconds > 0 }
+            ?.copy(otp = "")
+        state.value = LoginViewState(email = current.email, canReturnToCode = previousCodeStep != null)
     }
 
     fun requestCode() {
@@ -52,11 +59,20 @@ internal class LoginViewModel(
         val current = state.value
         if (!current.canRequestCode) return
         val email = current.email.trim().lowercase()
+        previousCodeStep?.takeIf { it.email == email }?.let {
+            previousCodeStep = null
+            state.value = it
+            startTimer()
+            return
+        }
         state.value = current.copy(busy = true, error = null)
         viewModelScope.launch {
             interactor.getOtp(email)
-                .onSuccess { showChallenge(email, it) }
-                .onFailure { state.value = state.value.copy(busy = false, error = it.toLoginError()) }
+                .onSuccess {
+                    previousCodeStep = null
+                    showChallenge(email, it)
+                }
+                .onFailure { handleRequestError(it.toLoginError(), current.challenge?.resendAfter) }
         }
     }
 
@@ -81,24 +97,48 @@ internal class LoginViewModel(
         }
     }
 
+    private fun handleRequestError(error: LoginError, resendAfter: Int?) {
+        val current = state.value
+        if (error == LoginError.Delivery && current.showCodeStep) {
+            val cooldown = resendAfter ?: DEFAULT_RESEND_SECONDS
+            resendAt = now() + cooldown * 1_000L
+            state.value = current.copy(
+                challenge = null,
+                otp = "",
+                waitingForReplacement = true,
+                resendSeconds = cooldown,
+                expired = true,
+                busy = false,
+                error = error,
+            )
+            startTimer()
+        } else {
+            state.value = current.copy(busy = false, error = error)
+        }
+    }
+
     private fun showChallenge(email: String, challenge: GetOtp) {
         val issuedAt = now()
         resendAt = issuedAt + challenge.resendAfter * 1_000L
         expiresAt = issuedAt + challenge.expiresIn * 1_000L
-        state.value = LoginViewState(email = email, challenge = challenge)
+        state.value = LoginViewState(email = email, challenge = challenge, resendSeconds = challenge.resendAfter)
+        startTimer()
+    }
+
+    private fun startTimer() {
         timer?.cancel()
         timer = viewModelScope.launch {
             do {
                 updateTimer()
                 if (state.value.expired && state.value.resendSeconds == 0) break
                 delay(1_000)
-            } while (state.value.challenge != null)
+            } while (state.value.showCodeStep)
         }
     }
 
     private fun updateTimer() {
         val current = state.value
-        if (current.challenge == null) return
+        if (!current.showCodeStep) return
         val timestamp = now()
         val remaining = ((resendAt - timestamp).coerceAtLeast(0) + 999) / 1_000
         val expired = current.expired || timestamp >= expiresAt
@@ -118,3 +158,5 @@ internal class LoginViewModel(
         else -> LoginError.Connection
     }
 }
+
+private const val DEFAULT_RESEND_SECONDS = 60

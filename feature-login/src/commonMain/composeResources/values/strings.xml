@@ -2,6 +2,7 @@
     <string name="login_title">Вход</string>
     <string name="login_email">Электронная почта</string>
     <string name="login_get_code">Получить код</string>
+    <string name="login_return_to_code">Вернуться к коду</string>
     <string name="login_code_sent">Код отправлен на %1$s</string>
     <string name="login_code">Шестизначный код из письма</string>
     <string name="login_confirm">Войти</string>

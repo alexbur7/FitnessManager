@@ -35,6 +35,7 @@ internal class MockLogin {
         val sent = sendHistory[email].orEmpty().filter { now - it < SEND_WINDOW }
         if (sent.size >= MAX_SENDS_PER_WINDOW || sent.lastOrNull()?.let { now - it < RESEND_AFTER } == true) rateLimited()
         sendHistory[email] = sent + now
+        challenges.remove(email)
         if (email == "delivery-failure@example.com") fail(503, "OTP_DELIVERY_FAILED", "Не удалось отправить письмо")
         val challenge = Challenge(Uuid.random().toString(), now)
         challenges[email] = challenge

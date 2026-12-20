@@ -66,7 +66,7 @@ private fun LoginContent(
                     style = MaterialTheme.typography.h4,
                     fontWeight = FontWeight.Bold,
                 )
-                if (state.challenge == null) {
+                if (!state.showCodeStep) {
                     OutlinedTextField(
                         value = state.email,
                         onValueChange = enterEmail,
@@ -82,7 +82,8 @@ private fun LoginContent(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { requestCode() }),
                     )
-                    LoginButton(stringResource(Res.string.login_get_code), state.canRequestCode, requestCode)
+                    val label = if (state.canReturnToCode) Res.string.login_return_to_code else Res.string.login_get_code
+                    LoginButton(stringResource(label), state.canRequestCode, requestCode)
                 } else {
                     CodeStep(state, enterOtp, requestCode, confirm, changeEmail)
                 }
@@ -104,20 +105,25 @@ private fun CodeStep(
     confirm: () -> Unit,
     changeEmail: () -> Unit,
 ) {
-    Text(stringResource(Res.string.login_code_sent, state.email), color = AppColors.TextPrimary)
-    val label = stringResource(Res.string.login_code)
-    Text(label, color = AppColors.TextSecondary)
-    key(state.challenge?.challengeId) {
-        OtpField(
-            value = state.otp,
-            enabled = !state.busy && !state.expired,
-            label = label,
-            onChange = enterOtp,
-            modifier = Modifier.fillMaxWidth().height(56.dp)
-                .border(1.dp, AppColors.TextMuted, RoundedCornerShape(6.dp)).padding(horizontal = 12.dp),
-        )
+    Text(
+        if (state.waitingForReplacement) state.email else stringResource(Res.string.login_code_sent, state.email),
+        color = AppColors.TextPrimary,
+    )
+    if (state.challenge != null) {
+        val label = stringResource(Res.string.login_code)
+        Text(label, color = AppColors.TextSecondary)
+        key(state.challenge.challengeId) {
+            OtpField(
+                value = state.otp,
+                enabled = !state.busy && !state.expired,
+                label = label,
+                onChange = enterOtp,
+                modifier = Modifier.fillMaxWidth().height(56.dp)
+                    .border(1.dp, AppColors.TextMuted, RoundedCornerShape(6.dp)).padding(horizontal = 12.dp),
+            )
+        }
+        LoginButton(stringResource(Res.string.login_confirm), state.canConfirm, confirm)
     }
-    LoginButton(stringResource(Res.string.login_confirm), state.canConfirm, confirm)
     val secondaryColors = ButtonDefaults.textButtonColors(
         contentColor = AppColors.TextPrimary,
         disabledContentColor = AppColors.TextSecondary,

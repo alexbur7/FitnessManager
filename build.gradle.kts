@@ -1,3 +1,7 @@
+import com.android.build.api.dsl.ApplicationExtension
+import com.android.build.api.dsl.LibraryExtension
+import com.android.build.api.dsl.Lint
+
 plugins {
     // this is necessary to avoid the plugins to be loaded multiple times
     // in each subproject's classloader
@@ -46,4 +50,24 @@ tasks.register<JavaExec>("ktlintFormat") {
     jvmArgs("--add-opens=java.base/java.lang=ALL-UNNAMED")
     args("--relative", "-F")
     args(ktlintPatterns)
+}
+
+val configureAndroidLint: Lint.() -> Unit = {
+    abortOnError = true
+    warningsAsErrors = false
+    htmlReport = true
+    xmlReport = true
+}
+
+subprojects {
+    pluginManager.withPlugin("com.android.application") {
+        extensions.configure<ApplicationExtension> {
+            lint(configureAndroidLint)
+        }
+    }
+    pluginManager.withPlugin("com.android.library") {
+        extensions.configure<LibraryExtension> {
+            lint(configureAndroidLint)
+        }
+    }
 }

@@ -6,7 +6,10 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 import ru.alexbur.fintess_manager.common_presentation.session.RoleProvider
 
-internal class MainViewModel(private val provider: RoleProvider) : ViewModel() {
+internal class MainViewModel(
+    private val provider: RoleProvider,
+) : ViewModel() {
     val role = provider.role
+
     fun currentDate() = Clock.System.todayIn(TimeZone.of(provider.timeZone)).toString()
 }

@@ -9,12 +9,16 @@ import kotlinx.serialization.json.Json
 import org.koin.dsl.module
 import ru.alexbur.fintess_manager.network.data.converter.ApiConverter
 
-val apiModule = module {
-    single { Json { ignoreUnknownKeys = true } }
-}
+val apiModule =
+    module {
+        single { Json { ignoreUnknownKeys = true } }
+    }
 
 // The transport is the only difference between the real client and the mock.
-fun HttpClientConfig<*>.configureApi(json: Json, baseUrl: String) {
+fun HttpClientConfig<*>.configureApi(
+    json: Json,
+    baseUrl: String,
+) {
     followRedirects = false
     install(ContentNegotiation) {
         register(ContentType.Application.Json, ApiConverter(json))

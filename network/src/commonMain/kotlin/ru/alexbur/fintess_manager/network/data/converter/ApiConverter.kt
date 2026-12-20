@@ -18,23 +18,29 @@ import ru.alexbur.fintess_manager.network.data.models.getDataOrNull
 import ru.alexbur.fintess_manager.network.data.models.getErrorOrNull
 import ru.alexbur.fintess_manager.network.data.serializer.ApiResponseSerializer
 
-internal class ApiConverter(private val json: Json) : ContentConverter {
-
+internal class ApiConverter(
+    private val json: Json,
+) : ContentConverter {
     private val serializationConverter by lazy { KotlinxSerializationConverter(json) }
     private val errorMapper by lazy { ErrorMapper() }
 
-    override suspend fun deserialize(charset: Charset, typeInfo: TypeInfo, content: ByteReadChannel): Any? {
+    override suspend fun deserialize(
+        charset: Charset,
+        typeInfo: TypeInfo,
+        content: ByteReadChannel,
+    ): Any? {
         val text = content.readRemaining().readText(charset)
         val response = json.decodeFromString(ApiResponseSerializer, text)
-        val data = response.getDataOrNull()?.toByteReadChannel()?.let {
-            serializationConverter.deserialize(charset, typeInfo, it)
-        }
+        val data =
+            response.getDataOrNull()?.toByteReadChannel()?.let {
+                serializationConverter.deserialize(charset, typeInfo, it)
+            }
         if (data == null) {
             throw errorMapper.map(
                 json.decodeFromString(
                     ErrorModelResponse.serializer(),
-                    response.getErrorOrNull().toString()
-                )
+                    response.getErrorOrNull().toString(),
+                ),
             )
         }
         return data
@@ -44,10 +50,8 @@ internal class ApiConverter(private val json: Json) : ContentConverter {
         contentType: ContentType,
         charset: Charset,
         typeInfo: TypeInfo,
-        value: Any?
-    ): OutgoingContent? {
-        return serializationConverter.serialize(contentType, charset, typeInfo, value)
-    }
+        value: Any?,
+    ): OutgoingContent? = serializationConverter.serialize(contentType, charset, typeInfo, value)
 
     private fun JsonElement.toByteReadChannel(): ByteReadChannel {
         val jsonString = Json.encodeToString(JsonElement.serializer(), this)

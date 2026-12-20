@@ -12,8 +12,11 @@ internal class ClientsRepositoryImpl(
     private val mapper: ClientsMapper,
     private val dispatcherProvider: DispatcherProvider,
 ) : ClientsRepository {
-
-    override suspend fun getClients(limit: Int, offset: Int, query: String): ClientsPage =
+    override suspend fun getClients(
+        limit: Int,
+        offset: Int,
+        query: String,
+    ): ClientsPage =
         withContext(dispatcherProvider.io()) {
             val response = api.getClients(limit = limit, offset = offset, query = query)
             ClientsPage(

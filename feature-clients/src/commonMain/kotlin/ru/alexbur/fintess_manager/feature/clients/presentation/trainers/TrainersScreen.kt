@@ -13,18 +13,26 @@ import ru.alexbur.fintess_manager.navigation.ScreenFactory
 data object TrainersRoute : Route
 
 @Serializable
-data class TrainerDetailRoute(val relationshipId: String) : Route
+data class TrainerDetailRoute(
+    val relationshipId: String,
+) : Route
 
 class TrainersScreenFactory : ScreenFactory<TrainersRoute> {
     @Composable
-    override fun create(navigator: Navigator, route: TrainersRoute) {
+    override fun create(
+        navigator: Navigator,
+        route: TrainersRoute,
+    ) {
         ClientsScreen(navigator, koinViewModel<TrainersViewModel>(), trainers = true)
     }
 }
 
 class TrainerDetailScreenFactory : ScreenFactory<TrainerDetailRoute> {
     @Composable
-    override fun create(navigator: Navigator, route: TrainerDetailRoute) {
+    override fun create(
+        navigator: Navigator,
+        route: TrainerDetailRoute,
+    ) {
         ClientTrainingsScreen(navigator, route.relationshipId, trainerProfile = true)
     }
 }

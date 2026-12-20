@@ -14,8 +14,12 @@ internal class ClientTrainingsApi(
     suspend fun getClientDetail(relationshipId: String): ClientDetailResponse =
         client.get("relationships/clients/${relationshipId.encodeURLPathPart()}").body()
 
-    suspend fun getClientTrainings(relationshipId: String, date: String): ClientTrainingsResponse =
-        client.get("relationships/clients/${relationshipId.encodeURLPathPart()}/trainings") {
-            parameter("date", date)
-        }.body()
+    suspend fun getClientTrainings(
+        relationshipId: String,
+        date: String,
+    ): ClientTrainingsResponse =
+        client
+            .get("relationships/clients/${relationshipId.encodeURLPathPart()}/trainings") {
+                parameter("date", date)
+            }.body()
 }

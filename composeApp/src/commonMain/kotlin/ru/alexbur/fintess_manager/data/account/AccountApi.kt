@@ -30,11 +30,15 @@ internal data class AccountPatch(
     @SerialName("notifications_enabled") val notifications: Boolean? = null,
 )
 
-internal class AccountApi(private val client: HttpClient) {
+internal class AccountApi(
+    private val client: HttpClient,
+) {
     suspend fun load(): AccountResponse = client.get("me").body()
 
-    suspend fun update(request: AccountPatch): AccountResponse = client.patch("me") {
-        contentType(ContentType.Application.Json)
-        setBody(request)
-    }.body()
+    suspend fun update(request: AccountPatch): AccountResponse =
+        client
+            .patch("me") {
+                contentType(ContentType.Application.Json)
+                setBody(request)
+            }.body()
 }

@@ -4,5 +4,9 @@ interface PreferenceMediator {
     val installationId: String
     val accessToken: String
     val refreshToken: String
-    fun saveTokens(accessToken: String, refreshToken: String)
+
+    fun saveTokens(
+        accessToken: String,
+        refreshToken: String,
+    )
 }

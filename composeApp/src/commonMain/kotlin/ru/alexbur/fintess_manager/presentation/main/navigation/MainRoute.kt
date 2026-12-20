@@ -12,10 +12,12 @@ import ru.alexbur.fintess_manager.presentation.main.MainScreen
 data object MainRoute : Route
 
 internal class MainScreenFactory : ScreenFactory<MainRoute> {
-
     @NonRestartableComposable
     @Composable
-    override fun create(navigator: Navigator, route: MainRoute) {
+    override fun create(
+        navigator: Navigator,
+        route: MainRoute,
+    ) {
         MainScreen()
     }
 }

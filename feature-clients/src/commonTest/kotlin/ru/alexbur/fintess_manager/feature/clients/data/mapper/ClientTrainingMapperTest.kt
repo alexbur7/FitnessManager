@@ -6,19 +6,19 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class ClientTrainingMapperTest {
-
     private val mapper = ClientTrainingMapper()
 
     @Test
     fun `map copies fields and resolves known status`() {
-        val dto = ClientTrainingResponse(
-            id = 42L,
-            startTime = "08:00",
-            endTime = "09:00",
-            durationMinutes = 60,
-            title = "Силовая",
-            status = "active",
-        )
+        val dto =
+            ClientTrainingResponse(
+                id = 42L,
+                startTime = "08:00",
+                endTime = "09:00",
+                durationMinutes = 60,
+                title = "Силовая",
+                status = "active",
+            )
 
         val result = mapper.map(dto)
 
@@ -32,14 +32,15 @@ class ClientTrainingMapperTest {
 
     @Test
     fun `map falls back to SOON for unknown status`() {
-        val dto = ClientTrainingResponse(
-            id = 1L,
-            startTime = "10:00",
-            endTime = "11:00",
-            durationMinutes = 30,
-            title = "Кардио",
-            status = "bogus",
-        )
+        val dto =
+            ClientTrainingResponse(
+                id = 1L,
+                startTime = "10:00",
+                endTime = "11:00",
+                durationMinutes = 30,
+                title = "Кардио",
+                status = "bogus",
+            )
 
         val result = mapper.map(dto)
 

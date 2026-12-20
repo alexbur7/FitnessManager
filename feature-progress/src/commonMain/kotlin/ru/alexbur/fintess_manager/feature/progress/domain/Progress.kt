@@ -4,7 +4,10 @@ import kotlinx.datetime.LocalDate
 import ru.alexbur.fintess_manager.core.utils.safeRunCatching
 
 // В десятых долях килограмма, чтобы 83,6 − 82,4 давало ровно 1,2.
-internal data class Weighing(val date: LocalDate, val tenths: Int)
+internal data class Weighing(
+    val date: LocalDate,
+    val tenths: Int,
+)
 
 internal data class Progress(
     val goalTenths: Int?,
@@ -19,10 +22,13 @@ internal data class Progress(
 
 internal interface ProgressRepository {
     suspend fun load(): Progress
+
     suspend fun save(measurement: Weighing): Progress
 }
 
-internal class ProgressInteractor(private val repository: ProgressRepository) {
+internal class ProgressInteractor(
+    private val repository: ProgressRepository,
+) {
     suspend fun load() = safeRunCatching { repository.load() }
 
     suspend fun save(measurement: Weighing) = safeRunCatching { repository.save(measurement) }

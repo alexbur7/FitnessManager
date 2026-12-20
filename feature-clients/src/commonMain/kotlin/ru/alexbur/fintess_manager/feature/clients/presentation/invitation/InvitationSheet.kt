@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -28,7 +29,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,7 +43,10 @@ import ru.alexbur.fintess_manager.uikit.AppColors
 internal expect fun rememberShareCode(): (String) -> Unit
 
 @Composable
-internal fun InvitationSheet(viewModel: InvitationViewModel, onConnected: () -> Unit = {}) {
+internal fun InvitationSheet(
+    viewModel: InvitationViewModel,
+    onConnected: () -> Unit = {},
+) {
     val state by viewModel.viewState.collectAsStateWithLifecycle()
     val snackbar = LocalSnackbar.current
     LaunchedEffect(viewModel) {
@@ -53,7 +56,10 @@ internal fun InvitationSheet(viewModel: InvitationViewModel, onConnected: () -> 
                     onConnected()
                     snackbar(ShowSnackBar.Settings("Тренер добавлен"))
                 }
-                is ShowSnackBar -> snackbar(event.settings)
+
+                is ShowSnackBar -> {
+                    snackbar(event.settings)
+                }
             }
         }
     }
@@ -62,14 +68,21 @@ internal fun InvitationSheet(viewModel: InvitationViewModel, onConnected: () -> 
         Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.BottomCenter) {
             Spacer(Modifier.matchParentSize().clickable(onClickLabel = "Закрыть", onClick = viewModel::close))
             Column(
-                modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth()
-                    .background(AppColors.BgNavBar, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                    .verticalScroll(rememberScrollState()).navigationBarsPadding()
-                    .padding(horizontal = 20.dp).padding(bottom = 24.dp),
+                modifier =
+                    Modifier
+                        .widthIn(max = 520.dp)
+                        .fillMaxWidth()
+                        .background(AppColors.BgNavBar, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                        .verticalScroll(rememberScrollState())
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
-                    Modifier.size(64.dp, 40.dp).clickable(role = Role.Button, onClick = viewModel::close)
+                    Modifier
+                        .size(64.dp, 40.dp)
+                        .clickable(role = Role.Button, onClick = viewModel::close)
                         .semantics { contentDescription = "Закрыть" },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -115,8 +128,11 @@ private fun ColumnScope.InviteContent(
         return
     }
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-            .background(AppColors.BgDayCell).border(1.dp, AppColors.Purple, RoundedCornerShape(18.dp))
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(AppColors.BgDayCell)
+            .border(1.dp, AppColors.Purple, RoundedCornerShape(18.dp))
             .clickable(enabled = !state.expired, role = Role.Button, onClickLabel = "Скопировать код") {
                 clipboard.setText(AnnotatedString(state.code))
                 snackbar(ShowSnackBar.Settings("Код скопирован"))
@@ -130,7 +146,9 @@ private fun ColumnScope.InviteContent(
     }
     if (!state.expired) {
         Text(
-            "Поделиться кодом", color = AppColors.PurpleEnd, fontWeight = FontWeight.Bold,
+            "Поделиться кодом",
+            color = AppColors.PurpleEnd,
+            fontWeight = FontWeight.Bold,
             modifier = Modifier.clickable(role = Role.Button) { share(state.code) }.padding(16.dp),
         )
     }
@@ -163,16 +181,23 @@ private fun ColumnScope.ConnectContent(
         singleLine = true,
         cursorBrush = SolidColor(AppColors.Purple),
         textStyle = TextStyle(color = AppColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold),
-        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Код тренера" }
-            .background(AppColors.BgDayCell, shape).border(1.dp, AppColors.Purple, shape)
-            .padding(horizontal = 24.dp, vertical = 14.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = "Код тренера" }
+                .background(AppColors.BgDayCell, shape)
+                .border(1.dp, AppColors.Purple, shape)
+                .padding(horizontal = 24.dp, vertical = 14.dp),
     )
     Spacer(Modifier.height(16.dp))
     if (state.searching) CircularProgressIndicator(color = AppColors.Purple)
     if (state.trainer != null) {
         Row(
-            Modifier.fillMaxWidth().background(AppColors.BgCard, shape)
-                .border(1.dp, AppColors.BgCardBorder, shape).padding(horizontal = 16.dp, vertical = 10.dp),
+            Modifier
+                .fillMaxWidth()
+                .background(AppColors.BgCard, shape)
+                .border(1.dp, AppColors.BgCardBorder, shape)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ClientAvatar(computeInitials(state.trainer), computeAvatarGradient(state.input))
@@ -180,8 +205,12 @@ private fun ColumnScope.ConnectContent(
                 Text(state.trainer, color = AppColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Text(state.description, color = AppColors.TextSecondary, fontSize = 11.sp)
             }
-            Text("Найден", Modifier.background(AppColors.Green.copy(alpha = 0.1f), shape).padding(6.dp),
-                color = AppColors.Green, fontSize = 11.sp)
+            Text(
+                "Найден",
+                Modifier.background(AppColors.Green.copy(alpha = 0.1f), shape).padding(6.dp),
+                color = AppColors.Green,
+                fontSize = 11.sp,
+            )
         }
     }
     if (state.error != null) {
@@ -197,12 +226,21 @@ private fun ColumnScope.ConnectContent(
 }
 
 @Composable
-private fun PrimaryButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+private fun PrimaryButton(
+    label: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
     Box(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(16.dp))
-            .background(Brush.horizontalGradient(listOf(AppColors.Purple, AppColors.PurpleEnd)),
-                alpha = if (enabled) 1f else 0.35f)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(12.dp),
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                Brush.horizontalGradient(listOf(AppColors.Purple, AppColors.PurpleEnd)),
+                alpha = if (enabled) 1f else 0.35f,
+            ).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)

@@ -9,7 +9,10 @@ import ru.alexbur.fintess_manager.common_presentation.mediators.PreferenceMediat
 import ru.alexbur.fintess_manager.common_presentation.mediators.PreferenceMediatorImpl
 import ru.alexbur.fintess_manager.common_presentation.mediators.SessionStorage
 
-fun presentationModule(tokenScope: String = "mock", openStorage: () -> SessionStorage? = { null }) = module {
+fun presentationModule(
+    tokenScope: String = "mock",
+    openStorage: () -> SessionStorage? = { null },
+) = module {
     singleOf(::FitnessManagerErrorHandlerImpl) { bind<FitnessManagerErrorHandler>() }
     single<PreferenceMediator> { PreferenceMediatorImpl(tokenScope, openStorage) }
 }

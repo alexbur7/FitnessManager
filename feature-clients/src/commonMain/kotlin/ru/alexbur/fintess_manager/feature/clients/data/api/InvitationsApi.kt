@@ -14,27 +14,34 @@ import ru.alexbur.fintess_manager.feature.clients.data.models.response.Connectio
 import ru.alexbur.fintess_manager.feature.clients.data.models.response.InvitationResponse
 import ru.alexbur.fintess_manager.feature.clients.data.models.response.TrainerPreviewResponse
 
-internal class InvitationsApi(private val client: HttpClient) {
-    suspend fun current(): InvitationResponse =
-        client.get("relationships/invitations/current").body()
+internal class InvitationsApi(
+    private val client: HttpClient,
+) {
+    suspend fun current(): InvitationResponse = client.get("relationships/invitations/current").body()
 
     suspend fun create(key: String): InvitationResponse =
-        client.post("relationships/invitations") {
-            contentType(ContentType.Application.Json)
-            header("Idempotency-Key", key)
-            setBody(CreateInvitationRequest)
-        }.body()
+        client
+            .post("relationships/invitations") {
+                contentType(ContentType.Application.Json)
+                header("Idempotency-Key", key)
+                setBody(CreateInvitationRequest)
+            }.body()
 
     suspend fun preview(code: String): TrainerPreviewResponse =
-        client.post("relationships/invitations/preview") {
-            contentType(ContentType.Application.Json)
-            setBody(InvitationCodeRequest(code))
-        }.body()
+        client
+            .post("relationships/invitations/preview") {
+                contentType(ContentType.Application.Json)
+                setBody(InvitationCodeRequest(code))
+            }.body()
 
-    suspend fun connect(code: String, key: String): ConnectionResponse =
-        client.post("relationships/trainers") {
-            contentType(ContentType.Application.Json)
-            header("Idempotency-Key", key)
-            setBody(InvitationCodeRequest(code))
-        }.body()
+    suspend fun connect(
+        code: String,
+        key: String,
+    ): ConnectionResponse =
+        client
+            .post("relationships/trainers") {
+                contentType(ContentType.Application.Json)
+                header("Idempotency-Key", key)
+                setBody(InvitationCodeRequest(code))
+            }.body()
 }

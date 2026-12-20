@@ -50,9 +50,13 @@ internal fun CalendarScreenContent(
         Box(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 20.dp, end = 20.dp, top = 16.dp, bottom = if (trainer) 90.dp else 20.dp,
-                ),
+                contentPadding =
+                    PaddingValues(
+                        start = 20.dp,
+                        end = 20.dp,
+                        top = 16.dp,
+                        bottom = if (trainer) 90.dp else 20.dp,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item {
@@ -66,17 +70,23 @@ internal fun CalendarScreenContent(
                     )
                 }
                 when {
-                    state.isError -> item {
-                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Не удалось загрузить расписание", color = AppColors.TextPrimary)
-                            Button(onClick = onRetry) { Text("Повторить") }
+                    state.isError -> {
+                        item {
+                            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("Не удалось загрузить расписание", color = AppColors.TextPrimary)
+                                Button(onClick = onRetry) { Text("Повторить") }
+                            }
                         }
                     }
-                    state.isLoading -> item {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = AppColors.Purple)
+
+                    state.isLoading -> {
+                        item {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = AppColors.Purple)
+                            }
                         }
                     }
+
                     else -> {
                         item { SectionHeader(state.sectionTitle) }
                         if (state.workouts.isEmpty()) {
@@ -88,13 +98,15 @@ internal fun CalendarScreenContent(
             }
             if (trainer) {
                 Box(
-                    modifier = Modifier.align(Alignment.BottomEnd)
-                        .padding(end = 18.dp, bottom = 14.dp)
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(SelectedDayGradient)
-                        .clickable(role = Role.Button) { onAction(CalendarAction.CreateWorkout) }
-                        .semantics { contentDescription = "Создать тренировку" },
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 18.dp, bottom = 14.dp)
+                            .size(52.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(SelectedDayGradient)
+                            .clickable(role = Role.Button) { onAction(CalendarAction.CreateWorkout) }
+                            .semantics { contentDescription = "Создать тренировку" },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text("+", fontSize = 28.sp, color = Color.White)

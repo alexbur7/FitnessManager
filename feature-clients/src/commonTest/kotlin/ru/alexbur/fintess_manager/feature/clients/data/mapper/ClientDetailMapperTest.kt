@@ -6,22 +6,22 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class ClientDetailMapperTest {
-
     private val mapper = ClientDetailMapper()
 
     @Test
     fun `map parses clientSince and copies all fields`() {
-        val dto = ClientDetailResponse(
-            relationshipsId = "rel-1",
-            firstName = "Иван",
-            lastName = "Иванов",
-            remainingWorkouts = 5,
-            workoutsStatus = "Пора предложить продление!",
-            weightKg = 68.4,
-            heightCm = 178,
-            age = 29,
-            clientSince = "2026-03-01",
-        )
+        val dto =
+            ClientDetailResponse(
+                relationshipsId = "rel-1",
+                firstName = "Иван",
+                lastName = "Иванов",
+                remainingWorkouts = 5,
+                workoutsStatus = "Пора предложить продление!",
+                weightKg = 68.4,
+                heightCm = 178,
+                age = 29,
+                clientSince = "2026-03-01",
+            )
 
         val result = mapper.map(dto)
 
@@ -37,17 +37,18 @@ class ClientDetailMapperTest {
 
     @Test
     fun `map handles null workoutsStatus`() {
-        val dto = ClientDetailResponse(
-            relationshipsId = "rel-2",
-            firstName = "Пётр",
-            lastName = "Петров",
-            remainingWorkouts = 0,
-            workoutsStatus = null,
-            weightKg = 80.0,
-            heightCm = 182,
-            age = 40,
-            clientSince = "2025-11-20",
-        )
+        val dto =
+            ClientDetailResponse(
+                relationshipsId = "rel-2",
+                firstName = "Пётр",
+                lastName = "Петров",
+                remainingWorkouts = 0,
+                workoutsStatus = null,
+                weightKg = 80.0,
+                heightCm = 182,
+                age = 40,
+                clientSince = "2025-11-20",
+            )
 
         val result = mapper.map(dto)
 

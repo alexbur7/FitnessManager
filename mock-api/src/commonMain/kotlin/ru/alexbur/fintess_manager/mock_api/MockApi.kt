@@ -2,8 +2,8 @@ package ru.alexbur.fintess_manager.mock_api
 
 import com.russhwolf.settings.Settings
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.HttpClientConfig
+import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
 import io.ktor.client.request.HttpRequestData
@@ -44,22 +44,29 @@ internal class MockBackend(
     private var snapshot: Snapshot? = null
     private val login = MockLogin()
 
-    fun client(json: Json, configure: HttpClientConfig<*>.() -> Unit = {}) = HttpClient(MockEngine) {
+    fun client(
+        json: Json,
+        configure: HttpClientConfig<*>.() -> Unit = {},
+    ) = HttpClient(MockEngine) {
         configureApi(json, "https://fitness.invalid/")
         configure()
         engine {
             addHandler { request ->
-                val (status, result) = try {
-                    val bytes = request.body.toByteArray()
-                    val data = mutex.withLock { handle(request, bytes.decodeToString()) }
-                    200 to buildJsonObject { put("data", data) }
-                } catch (e: ApiFailure) {
-                    e.status to errorPayload(e.code, e.message)
-                } catch (_: IllegalArgumentException) {
-                    400 to errorPayload("INVALID_REQUEST", "Проверьте параметры запроса")
-                }
-                respond(result.toString(), HttpStatusCode.fromValue(status),
-                    headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()))
+                val (status, result) =
+                    try {
+                        val bytes = request.body.toByteArray()
+                        val data = mutex.withLock { handle(request, bytes.decodeToString()) }
+                        200 to buildJsonObject { put("data", data) }
+                    } catch (e: ApiFailure) {
+                        e.status to errorPayload(e.code, e.message)
+                    } catch (_: IllegalArgumentException) {
+                        400 to errorPayload("INVALID_REQUEST", "Проверьте параметры запроса")
+                    }
+                respond(
+                    result.toString(),
+                    HttpStatusCode.fromValue(status),
+                    headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                )
             }
         }
     }
@@ -71,7 +78,10 @@ internal class MockBackend(
         return existing.copy(progress = progress).also { write(Json.encodeToString(it)) }
     }
 
-    private fun handle(request: HttpRequestData, raw: String): JsonObject {
+    private fun handle(
+        request: HttpRequestData,
+        raw: String,
+    ): JsonObject {
         val day = today()
         val state = snapshot ?: load(day).also { snapshot = it }
         val path = request.url.encodedPath.trim('/')
@@ -81,14 +91,28 @@ internal class MockBackend(
             if (request.body.contentType?.match(ContentType.Application.Json) != true) invalidLogin()
             if (operation == "POST login/get-otp") return login.request(input, now())
             val (email, token) = login.verify(input, now())
-            val profile = when {
-                state.email == email -> state
-                email == DEMO_EMAIL && state.email == null -> state
-                email == DEMO_EMAIL -> initialData(day).copy(progress = initialProgress(day))
-                else -> initialData(day).copy(
-                    trainer = LocalProfile("", null), client = LocalProfile("", null), progress = initialProgress(day),
-                )
-            }
+            val profile =
+                when {
+                    state.email == email -> {
+                        state
+                    }
+
+                    email == DEMO_EMAIL && state.email == null -> {
+                        state
+                    }
+
+                    email == DEMO_EMAIL -> {
+                        initialData(day).copy(progress = initialProgress(day))
+                    }
+
+                    else -> {
+                        initialData(day).copy(
+                            trainer = LocalProfile("", null),
+                            client = LocalProfile("", null),
+                            progress = initialProgress(day),
+                        )
+                    }
+                }
             val next = profile.copy(email = email, accessToken = token, refreshToken = "mock-refresh-$token")
             write(Json.encodeToString(next))
             snapshot = next
@@ -109,46 +133,91 @@ internal class MockBackend(
         if (state.accessToken == null || request.headers[HttpHeaders.Authorization] != "Bearer ${state.accessToken}") {
             fail(401, "UNAUTHORIZED", "Войдите в аккаунт")
         }
-        val body = if (raw.isBlank()) buildJsonObject {} else {
-            if (request.body.contentType?.match(ContentType.Application.Json) != true) {
-                fail(415, "INVALID_CONTENT_TYPE", "Ожидается JSON")
+        val body =
+            if (raw.isBlank()) {
+                buildJsonObject {}
+            } else {
+                if (request.body.contentType?.match(ContentType.Application.Json) != true) {
+                    fail(415, "INVALID_CONTENT_TYPE", "Ожидается JSON")
+                }
+                Json.parseToJsonElement(raw) as? JsonObject ?: invalid()
             }
-            Json.parseToJsonElement(raw) as? JsonObject ?: invalid()
-        }
-        val idempotent = operation in setOf("POST calendar/appointments/create",
-            "POST relationships/invitations", "POST relationships/trainers")
-        val key = if (idempotent) {
-            val token = request.headers["Idempotency-Key"]?.takeIf { it.isNotBlank() }
-                ?: fail(400, "MISSING_IDEMPOTENCY_KEY", "Не указан ключ запроса")
-            "${state.role}:$operation:$token"
-        } else null
+        val idempotent =
+            operation in
+                setOf(
+                    "POST calendar/appointments/create",
+                    "POST relationships/invitations",
+                    "POST relationships/trainers",
+                )
+        val key =
+            if (idempotent) {
+                val token =
+                    request.headers["Idempotency-Key"]?.takeIf { it.isNotBlank() }
+                        ?: fail(400, "MISSING_IDEMPOTENCY_KEY", "Не указан ключ запроса")
+                "${state.role}:$operation:$token"
+            } else {
+                null
+            }
         val timestamp = now()
         state.receipts[key]?.takeIf { it.expiresAt > timestamp }?.let {
             if (it.request != body) fail(409, "IDEMPOTENCY_CONFLICT", "Ключ запроса уже использован")
             return it.response
         }
         val api = Request(state, day, body)
-        val result = when (operation) {
-            "GET me" -> api.profile()
-            "PATCH me" -> api.patchProfile()
-            "POST calendar/appointments" -> api.week()
-            "POST calendar/appointments/create" -> api.create()
-            "GET progress" -> api.progress()
-            "GET relationships/invitations/current" -> api.invite()
-            "POST relationships/invitations" -> api.renew()
-            "POST relationships/invitations/preview" -> api.preview()
-            "POST relationships/trainers" -> api.connect()
-            else -> when {
-                operation.startsWith("GET relationships/") -> api.relationships(path.split('/'), request.url.parameters)
-                operation.startsWith("PUT progress/weight/") -> api.recordWeight(path.removePrefix("progress/weight/"))
-                else -> missing()
+        val result =
+            when (operation) {
+                "GET me" -> {
+                    api.profile()
+                }
+
+                "PATCH me" -> {
+                    api.patchProfile()
+                }
+
+                "POST calendar/appointments" -> {
+                    api.week()
+                }
+
+                "POST calendar/appointments/create" -> {
+                    api.create()
+                }
+
+                "GET progress" -> {
+                    api.progress()
+                }
+
+                "GET relationships/invitations/current" -> {
+                    api.invite()
+                }
+
+                "POST relationships/invitations" -> {
+                    api.renew()
+                }
+
+                "POST relationships/invitations/preview" -> {
+                    api.preview()
+                }
+
+                "POST relationships/trainers" -> {
+                    api.connect()
+                }
+
+                else -> {
+                    when {
+                        operation.startsWith("GET relationships/") -> api.relationships(path.split('/'), request.url.parameters)
+                        operation.startsWith("PUT progress/weight/") -> api.recordWeight(path.removePrefix("progress/weight/"))
+                        else -> missing()
+                    }
+                }
             }
-        }
         if (api.data !== state) {
-            val next = if (key == null) api.data else {
-                val receipts = state.receipts.filterValues { it.expiresAt > timestamp }
-                api.data.copy(receipts = receipts + (key to Receipt(body, result, timestamp + 86_400)))
-            }
+            val next =
+                if (key == null) {
+                    api.data
+                } else {
+                    val receipts = state.receipts.filterValues { it.expiresAt > timestamp }
+                    api.data.copy(receipts = receipts + (key to Receipt(body, result, timestamp + 86_400)))
+                }
             write(Json.encodeToString(next))
             snapshot = next
         }
@@ -156,22 +225,40 @@ internal class MockBackend(
     }
 }
 
-internal class Request(var data: Snapshot, val today: LocalDate, val body: JsonObject) {
+internal class Request(
+    var data: Snapshot,
+    val today: LocalDate,
+    val body: JsonObject,
+) {
     fun checkRole(role: ActiveRole) {
         if (data.role != role) fail(403, "ROLE_FORBIDDEN", "Эта операция недоступна в выбранной роли")
     }
 
     fun string(key: String) = (body[key] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: invalid()
+
     fun integer(key: String) = (body[key] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: invalid()
 }
 
-private class ApiFailure(val status: Int, val code: String, override val message: String) : Exception(message)
+private class ApiFailure(
+    val status: Int,
+    val code: String,
+    override val message: String,
+) : Exception(message)
 
-internal fun fail(status: Int, code: String, message: String): Nothing = throw ApiFailure(status, code, message)
+internal fun fail(
+    status: Int,
+    code: String,
+    message: String,
+): Nothing = throw ApiFailure(status, code, message)
+
 internal fun invalid(): Nothing = fail(400, "INVALID_REQUEST", "Проверьте параметры запроса")
+
 internal fun missing(): Nothing = fail(404, "NOT_FOUND", "Метод не найден")
 
-private fun errorPayload(code: String, message: String) = buildJsonObject {
+private fun errorPayload(
+    code: String,
+    message: String,
+) = buildJsonObject {
     putJsonObject("error") {
         put("code", code)
         put("message", message)

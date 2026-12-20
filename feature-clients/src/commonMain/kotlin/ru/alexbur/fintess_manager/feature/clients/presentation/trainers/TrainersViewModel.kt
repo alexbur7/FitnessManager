@@ -13,20 +13,21 @@ internal class TrainersViewModel(
     interactor: TrainersInteractor,
     errorHandler: FitnessManagerErrorHandler,
 ) : DirectoryViewModel(
-    errorHandler = errorHandler,
-    detailRoute = ::TrainerDetailRoute,
-    fetch = { limit, offset, query ->
-        interactor.getTrainers(limit, offset, query).map { page ->
-            val rows = page.trainers.map {
-                ClientItem(
-                    id = it.relationshipId,
-                    initials = computeInitials(it.name),
-                    name = it.name,
-                    subtitle = workoutCount(it.totalWorkouts),
-                    avatarGradient = computeAvatarGradient(it.relationshipId),
-                )
+        errorHandler = errorHandler,
+        detailRoute = ::TrainerDetailRoute,
+        fetch = { limit, offset, query ->
+            interactor.getTrainers(limit, offset, query).map { page ->
+                val rows =
+                    page.trainers.map {
+                        ClientItem(
+                            id = it.relationshipId,
+                            initials = computeInitials(it.name),
+                            name = it.name,
+                            subtitle = workoutCount(it.totalWorkouts),
+                            avatarGradient = computeAvatarGradient(it.relationshipId),
+                        )
+                    }
+                DirectoryPage(rows, page.total)
             }
-            DirectoryPage(rows, page.total)
-        }
-    },
-)
+        },
+    )

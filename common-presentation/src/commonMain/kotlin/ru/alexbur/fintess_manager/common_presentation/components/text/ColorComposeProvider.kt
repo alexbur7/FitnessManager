@@ -6,7 +6,6 @@ import androidx.compose.ui.graphics.Color
 
 @Immutable
 fun interface ColorComposeProvider {
-
     @Composable
     fun getColor(): Color
 }

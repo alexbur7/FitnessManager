@@ -15,12 +15,11 @@ internal data class Appointment(
 ) {
     enum class Status {
         ACTIVE,
-        SOON;
+        SOON,
+        ;
 
         companion object {
-            fun create(value: String): Status {
-                return entries.find { it.name.equals(value, true) } ?: SOON
-            }
+            fun create(value: String): Status = entries.find { it.name.equals(value, true) } ?: SOON
         }
     }
 }

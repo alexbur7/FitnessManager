@@ -49,20 +49,23 @@ import ru.alexbur.fintess_manager.uikit.AppColors
 // Локальная копия градиента выбранного дня — тот же визуальный контракт, что
 // feature-calendar/.../ScreenTitle.kt (DayCell), сознательно не извлечена в uikit (см. plan.md
 // Decisions Made — третье дублирование принято, чтобы не трогать feature-calendar).
-private val SelectedDayGradient = Brush.horizontalGradient(
-    colors = listOf(AppColors.Purple, AppColors.PurpleEnd),
-)
+private val SelectedDayGradient =
+    Brush.horizontalGradient(
+        colors = listOf(AppColors.Purple, AppColors.PurpleEnd),
+    )
 
-private val RemainingWorkoutsGradient = Brush.linearGradient(
-    colors = listOf(AppColors.GradientRedOrangeStart, AppColors.GradientRedOrangeEnd),
-)
+private val RemainingWorkoutsGradient =
+    Brush.linearGradient(
+        colors = listOf(AppColors.GradientRedOrangeStart, AppColors.GradientRedOrangeEnd),
+    )
 
 // Тёмный scrim поверх градиента карточки "ОСТАЛОСЬ ТРЕНИРОВОК", под текстом — обязателен, не
 // опционален: расчёт WCAG-контраста на сырых токенах градиента не проходит AA даже с непрозрачным
 // белым текстом (см. plan.md § UI / Decisions Made / Risks).
-private val RemainingWorkoutsScrim = Brush.verticalGradient(
-    colors = listOf(Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.15f)),
-)
+private val RemainingWorkoutsScrim =
+    Brush.verticalGradient(
+        colors = listOf(Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.15f)),
+    )
 
 @Composable
 internal fun ClientTrainingsScreenContent(
@@ -83,8 +86,14 @@ internal fun ClientTrainingsScreenContent(
             item(key = "profile") {
                 Spacer(modifier = Modifier.height(24.dp))
                 when {
-                    state.isDetailLoading -> LoadingIndicator()
-                    state.isDetailError -> DetailErrorBlock(onRetry = { onAction(ClientTrainingsAction.Retry) })
+                    state.isDetailLoading -> {
+                        LoadingIndicator()
+                    }
+
+                    state.isDetailError -> {
+                        DetailErrorBlock(onRetry = { onAction(ClientTrainingsAction.Retry) })
+                    }
+
                     else -> {
                         ClientHeaderRow(state = state)
                         Spacer(modifier = Modifier.height(20.dp))
@@ -116,18 +125,22 @@ private fun LoadingIndicator() {
 }
 
 @Composable
-private fun ClientTrainingsHeader(title: String, onBackClick: () -> Unit) {
+private fun ClientTrainingsHeader(
+    title: String,
+    onBackClick: () -> Unit,
+) {
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Box(
-            modifier = Modifier
-                // 48dp — минимальный рекомендованный touch target (не 40dp), визуальный круг может
-                // быть меньше, см. plan.md § UI.
-                .size(48.dp)
-                .align(Alignment.CenterStart)
-                .clip(RoundedCornerShape(12.dp))
-                .background(AppColors.BgDayCell)
-                .clickable(role = Role.Button, onClick = onBackClick)
-                .semantics { contentDescription = "Назад" },
+            modifier =
+                Modifier
+                    // 48dp — минимальный рекомендованный touch target (не 40dp), визуальный круг может
+                    // быть меньше, см. plan.md § UI.
+                    .size(48.dp)
+                    .align(Alignment.CenterStart)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(AppColors.BgDayCell)
+                    .clickable(role = Role.Button, onClick = onBackClick)
+                    .semantics { contentDescription = "Назад" },
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -171,26 +184,42 @@ private fun ClientHeaderRow(state: ClientTrainingsViewState) {
 }
 
 @Composable
-private fun ClientDetailAvatar(initials: String, gradient: AvatarGradient) {
-    val brush = when (gradient) {
-        AvatarGradient.Purple -> Brush.linearGradient(
-            colors = listOf(Color(0xFF6C63FF), Color(0xFF8B5CF6)),
-        )
-        AvatarGradient.RedOrange -> Brush.linearGradient(
-            colors = listOf(Color(0xFFFF5C7A), Color(0xFFFF8C42)),
-        )
-        AvatarGradient.GreenBlue -> Brush.linearGradient(
-            colors = listOf(Color(0xFF22D3A5), Color(0xFF4F8EF7)),
-        )
-        AvatarGradient.PurplePink -> Brush.linearGradient(
-            colors = listOf(Color(0xFF8B5CF6), Color(0xFFEC4899)),
-        )
-    }
+private fun ClientDetailAvatar(
+    initials: String,
+    gradient: AvatarGradient,
+) {
+    val brush =
+        when (gradient) {
+            AvatarGradient.Purple -> {
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFF6C63FF), Color(0xFF8B5CF6)),
+                )
+            }
+
+            AvatarGradient.RedOrange -> {
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFFFF5C7A), Color(0xFFFF8C42)),
+                )
+            }
+
+            AvatarGradient.GreenBlue -> {
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFF22D3A5), Color(0xFF4F8EF7)),
+                )
+            }
+
+            AvatarGradient.PurplePink -> {
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFF8B5CF6), Color(0xFFEC4899)),
+                )
+            }
+        }
     Box(
-        modifier = Modifier
-            .size(56.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(brush = brush),
+        modifier =
+            Modifier
+                .size(56.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(brush = brush),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -205,12 +234,13 @@ private fun ClientDetailAvatar(initials: String, gradient: AvatarGradient) {
 @Composable
 private fun DetailErrorBlock(onRetry: () -> Unit) {
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(AppColors.BgCard)
-            .border(width = 1.dp, color = AppColors.BgCardBorder, shape = RoundedCornerShape(20.dp))
-            .padding(24.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(AppColors.BgCard)
+                .border(width = 1.dp, color = AppColors.BgCardBorder, shape = RoundedCornerShape(20.dp))
+                .padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -231,16 +261,18 @@ private fun DetailErrorBlock(onRetry: () -> Unit) {
 @Composable
 private fun RemainingWorkoutsCard(state: ClientTrainingsViewState) {
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(brush = RemainingWorkoutsGradient),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(brush = RemainingWorkoutsGradient),
     ) {
         // Scrim-слой между фоновым градиентом и текстом — см. RemainingWorkoutsScrim.
         Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(brush = RemainingWorkoutsScrim),
+            modifier =
+                Modifier
+                    .matchParentSize()
+                    .background(brush = RemainingWorkoutsScrim),
         )
         Column(modifier = Modifier.padding(20.dp)) {
             Text(
@@ -288,12 +320,17 @@ private fun StatsRow(state: ClientTrainingsViewState) {
 }
 
 @Composable
-private fun StatCard(label: String, value: String, modifier: Modifier = Modifier) {
+private fun StatCard(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
     Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(AppColors.BgDayCell)
-            .padding(vertical = 14.dp),
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(AppColors.BgDayCell)
+                .padding(vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
@@ -326,21 +363,26 @@ private fun WeekDaySelector(
 }
 
 @Composable
-private fun TrainingDayCell(day: TrainingDay, isSelected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun TrainingDayCell(
+    day: TrainingDay,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier,
+) {
     val shape = RoundedCornerShape(14.dp)
     Box(
-        modifier = modifier
-            .heightIn(min = 62.dp)
-            .clip(shape)
-            .then(
-                if (isSelected) {
-                    Modifier.background(brush = SelectedDayGradient)
-                } else {
-                    Modifier.background(color = AppColors.BgDayCell)
-                },
-            )
-            .selectable(selected = isSelected, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = "${day.name}, ${day.number}, выбрать день" },
+        modifier =
+            modifier
+                .heightIn(min = 62.dp)
+                .clip(shape)
+                .then(
+                    if (isSelected) {
+                        Modifier.background(brush = SelectedDayGradient)
+                    } else {
+                        Modifier.background(color = AppColors.BgDayCell)
+                    },
+                ).selectable(selected = isSelected, role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = "${day.name}, ${day.number}, выбрать день" },
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -378,23 +420,29 @@ private fun LazyListScope.trainingsSection(
     onRetry: () -> Unit,
 ) {
     when {
-        state.isTrainingsLoading -> item { LoadingIndicator() }
-        state.isTrainingsError -> item {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = "Не удалось загрузить тренировки",
-                    color = AppColors.TextPrimary,
-                    fontSize = 14.sp,
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Button(onClick = onRetry) {
-                    Text(text = "Повторить")
+        state.isTrainingsLoading -> {
+            item { LoadingIndicator() }
+        }
+
+        state.isTrainingsError -> {
+            item {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = "Не удалось загрузить тренировки",
+                        color = AppColors.TextPrimary,
+                        fontSize = 14.sp,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Button(onClick = onRetry) {
+                        Text(text = "Повторить")
+                    }
                 }
             }
         }
+
         else -> {
             item(key = "section-title") {
                 SectionHeader(title = state.sectionTitle)
@@ -424,13 +472,14 @@ private fun LazyListScope.trainingsSection(
 private fun TrainingCard(training: ClientTrainingItem) {
     val shape = RoundedCornerShape(18.dp)
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 68.dp)
-            .clip(shape)
-            .background(color = AppColors.BgCard)
-            .border(width = 1.dp, color = AppColors.BgCardBorder, shape = shape)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 68.dp)
+                .clip(shape)
+                .background(color = AppColors.BgCard)
+                .border(width = 1.dp, color = AppColors.BgCardBorder, shape = shape)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(
@@ -459,19 +508,22 @@ private fun TrainingCard(training: ClientTrainingItem) {
 
 @Composable
 private fun TrainingStatusPill(status: TrainingStatus) {
-    val pillColor = when (status) {
-        TrainingStatus.Active -> AppColors.Green
-        TrainingStatus.Soon -> AppColors.Purple
-    }
-    val pillText = when (status) {
-        TrainingStatus.Active -> "Активно"
-        TrainingStatus.Soon -> "Скоро"
-    }
+    val pillColor =
+        when (status) {
+            TrainingStatus.Active -> AppColors.Green
+            TrainingStatus.Soon -> AppColors.Purple
+        }
+    val pillText =
+        when (status) {
+            TrainingStatus.Active -> "Активно"
+            TrainingStatus.Soon -> "Скоро"
+        }
     Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(color = pillColor)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+        modifier =
+            Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(color = pillColor)
+                .padding(horizontal = 10.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(

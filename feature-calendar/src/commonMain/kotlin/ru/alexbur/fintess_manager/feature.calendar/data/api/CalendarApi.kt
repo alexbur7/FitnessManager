@@ -15,24 +15,36 @@ import ru.alexbur.fintess_manager.feature.calendar.data.models.response.Appointm
 import ru.alexbur.fintess_manager.feature.calendar.data.models.response.ClientOptionsResponse
 import ru.alexbur.fintess_manager.feature.calendar.data.models.response.CreatedWorkoutsResponse
 
-internal class CalendarApi(private val client: HttpClient) {
+internal class CalendarApi(
+    private val client: HttpClient,
+) {
     suspend fun getAppointments(request: AppointmentsRequest): AppointmentsResponse =
-        client.post("calendar/appointments") {
-            contentType(ContentType.Application.Json)
-            setBody(request)
-        }.body()
+        client
+            .post("calendar/appointments") {
+                contentType(ContentType.Application.Json)
+                setBody(request)
+            }.body()
 
-    suspend fun clients(query: String, limit: Int, offset: Int): ClientOptionsResponse =
-        client.get("relationships/clients") {
-            parameter("query", query)
-            parameter("limit", limit)
-            parameter("offset", offset)
-        }.body()
+    suspend fun clients(
+        query: String,
+        limit: Int,
+        offset: Int,
+    ): ClientOptionsResponse =
+        client
+            .get("relationships/clients") {
+                parameter("query", query)
+                parameter("limit", limit)
+                parameter("offset", offset)
+            }.body()
 
-    suspend fun create(request: CreateWorkoutsRequest, idempotencyKey: String): CreatedWorkoutsResponse =
-        client.post("calendar/appointments/create") {
-            contentType(ContentType.Application.Json)
-            header("Idempotency-Key", idempotencyKey)
-            setBody(request)
-        }.body()
+    suspend fun create(
+        request: CreateWorkoutsRequest,
+        idempotencyKey: String,
+    ): CreatedWorkoutsResponse =
+        client
+            .post("calendar/appointments/create") {
+                contentType(ContentType.Application.Json)
+                header("Idempotency-Key", idempotencyKey)
+                setBody(request)
+            }.body()
 }

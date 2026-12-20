@@ -6,4 +6,6 @@ import kotlinx.serialization.Serializable
 internal data object CreateInvitationRequest
 
 @Serializable
-internal data class InvitationCodeRequest(val code: String)
+internal data class InvitationCodeRequest(
+    val code: String,
+)

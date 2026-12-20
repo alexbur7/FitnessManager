@@ -4,5 +4,5 @@ import ru.alexbur.fintess_manager.common_presentation.components.text.ComposeTex
 
 data class ToolbarState(
     val title: ComposeTextStyle,
-    val hasExit: Boolean
+    val hasExit: Boolean,
 )

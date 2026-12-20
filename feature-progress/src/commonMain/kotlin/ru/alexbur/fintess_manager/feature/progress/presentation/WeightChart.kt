@@ -30,24 +30,43 @@ internal fun ChartHeader(onBack: () -> Unit) {
                 Text("<", color = AppColors.TextSecondary, fontSize = 16.sp)
             }
         }
-        Text("График веса", modifier = Modifier.padding(horizontal = 50.dp), color = AppColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "График веса",
+            modifier = Modifier.padding(horizontal = 50.dp),
+            color = AppColors.TextPrimary,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+        )
     }
 }
 
-internal data class ChartSeries(val points: List<Offset>, val goal: Float?)
+internal data class ChartSeries(
+    val points: List<Offset>,
+    val goal: Float?,
+)
 
 internal fun chartSeries(data: Progress): ChartSeries {
     if (data.history.isEmpty()) return ChartSeries(emptyList(), null)
     val values = data.history.map { it.tenths } + listOfNotNull(data.goalTenths)
     val min = values.min()
     val max = values.max()
-    val start = data.history.first().date.toEpochDays()
-    val days = data.history.last().date.toEpochDays() - start
+    val start =
+        data.history
+            .first()
+            .date
+            .toEpochDays()
+    val days =
+        data.history
+            .last()
+            .date
+            .toEpochDays() - start
+
     fun y(weight: Int) = if (max == min) 0.5f else 0.1f + 0.8f * (max - weight) / (max - min)
-    val points = data.history.map {
-        val x = if (days == 0) 0.5f else (it.date.toEpochDays() - start).toFloat() / days
-        Offset(x, y(it.tenths))
-    }
+    val points =
+        data.history.map {
+            val x = if (days == 0) 0.5f else (it.date.toEpochDays() - start).toFloat() / days
+            Offset(x, y(it.tenths))
+        }
     return ChartSeries(points, data.goalTenths?.let(::y))
 }
 
@@ -63,9 +82,13 @@ internal fun WeightChart(data: Progress) {
             data.delta?.let {
                 Text(
                     formatDelta(it),
-                    modifier = Modifier.background(AppColors.Green.copy(alpha = 0.13f), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                    color = AppColors.Green, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                    modifier =
+                        Modifier
+                            .background(AppColors.Green.copy(alpha = 0.13f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                    color = AppColors.Green,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
                 )
             }
         }

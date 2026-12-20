@@ -28,9 +28,9 @@ import ru.alexbur.fintess_manager.di.FitnessApiMode
 import ru.alexbur.fintess_manager.di.appModule
 import ru.alexbur.fintess_manager.di.fitnessTransport
 import ru.alexbur.fintess_manager.di.requireHttpsEndpoint
-import ru.alexbur.fintess_manager.feature.login.presentation.navigation.LoginRoute
 import ru.alexbur.fintess_manager.domain.account.AccountChange
 import ru.alexbur.fintess_manager.domain.account.AccountInteractor
+import ru.alexbur.fintess_manager.feature.login.presentation.navigation.LoginRoute
 import ru.alexbur.fintess_manager.network.di.apiModule
 import ru.alexbur.fintess_manager.network.domain.ErrorModel
 import ru.alexbur.fintess_manager.presentation.account.*
@@ -43,96 +43,117 @@ import kotlin.test.*
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountTest {
     @Test
-    fun startupRoleAndProfileUseTheSameApiAndPublishOnlyConfirmedChanges() = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val app = koinApplication {
-            modules(apiModule, baseModule, presentationModule(), appModule,
-                fitnessTransport(FitnessApiMode.Mock, null, persistentMock = false),
-                module { single<PreferenceMediator> { TestPreferences() } },
-            )
-        }
-        try {
-            val koin = app.koin
-            val model = koin.get<AppViewModel>()
-            val startup = model.startup
-            assertEquals(StartupState.Ready(LoginRoute), startup.value)
-            val preferences = koin.get<PreferenceMediator>()
-            val http = koin.get<HttpClient>(named("fitness"))
-            val challenge = http.post("login/get-otp") {
-                contentType(ContentType.Application.Json)
-                setBody(buildJsonObject { put("email", "new@example.com") })
-            }.body<JsonObject>().getValue("challenge_id").jsonPrimitive.content
-            val auth = http.post("login/send-otp") {
-                contentType(ContentType.Application.Json)
-                setBody(buildJsonObject { put("challenge_id", challenge); put("otp", "012345") })
-            }.body<JsonObject>()
-            preferences.saveTokens(
-                auth.getValue("access_token").jsonPrimitive.content,
-                auth.getValue("refresh_token").jsonPrimitive.content,
-            )
-            model.signedIn()
-            assertEquals(StartupState.Ready(RoleRoute), startup.first { it != StartupState.Loading })
-            val role = koin.get<RoleProvider>().role
-            val selection = koin.get<RoleViewModel>()
-            selection.select(ActiveRole.Client)
-            selection.confirm()
-            selection.confirm()
-            assertTrue(selection.busy.value)
-            assertNull(role.value)
-            assertEquals(MainRoute, assertIs<Navigation>(selection.viewEvent.first()).route)
-            assertEquals(ActiveRole.Client, role.value)
-            val interactor = koin.get<AccountInteractor>()
-            val before = interactor.account
-            assertNull(before.birthday)
-            assertEquals("new@example.com", before.email)
-            val change = AccountChange.PersonalData("Некорректно", before.birthday)
-            assertIs<ErrorModel>(interactor.update(change).exceptionOrNull())
-            assertEquals(before, interactor.account)
-            val profile = koin.get<ProfileViewModel>()
-            profile.edit(true)
-            profile.save("Орлов Юрий", "29.02.2025")
-            assertTrue(profile.viewState.value.editing)
-            assertNotNull(profile.viewState.value.error)
-            profile.save("Орлов Юрий", " ")
-            assertNull(profile.viewState.first { !it.saving }.birthday)
-            assertNull(profile.viewState.value.error)
+    fun startupRoleAndProfileUseTheSameApiAndPublishOnlyConfirmedChanges() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val app =
+                koinApplication {
+                    modules(
+                        apiModule,
+                        baseModule,
+                        presentationModule(),
+                        appModule,
+                        fitnessTransport(FitnessApiMode.Mock, null, persistentMock = false),
+                        module { single<PreferenceMediator> { TestPreferences() } },
+                    )
+                }
+            try {
+                val koin = app.koin
+                val model = koin.get<AppViewModel>()
+                val startup = model.startup
+                assertEquals(StartupState.Ready(LoginRoute), startup.value)
+                val preferences = koin.get<PreferenceMediator>()
+                val http = koin.get<HttpClient>(named("fitness"))
+                val challenge =
+                    http
+                        .post("login/get-otp") {
+                            contentType(ContentType.Application.Json)
+                            setBody(buildJsonObject { put("email", "new@example.com") })
+                        }.body<JsonObject>()
+                        .getValue("challenge_id")
+                        .jsonPrimitive.content
+                val auth =
+                    http
+                        .post("login/send-otp") {
+                            contentType(ContentType.Application.Json)
+                            setBody(
+                                buildJsonObject {
+                                    put("challenge_id", challenge)
+                                    put("otp", "012345")
+                                },
+                            )
+                        }.body<JsonObject>()
+                preferences.saveTokens(
+                    auth.getValue("access_token").jsonPrimitive.content,
+                    auth.getValue("refresh_token").jsonPrimitive.content,
+                )
+                model.signedIn()
+                assertEquals(StartupState.Ready(RoleRoute), startup.first { it != StartupState.Loading })
+                val role = koin.get<RoleProvider>().role
+                val selection = koin.get<RoleViewModel>()
+                selection.select(ActiveRole.Client)
+                selection.confirm()
+                selection.confirm()
+                assertTrue(selection.busy.value)
+                assertNull(role.value)
+                assertEquals(MainRoute, assertIs<Navigation>(selection.viewEvent.first()).route)
+                assertEquals(ActiveRole.Client, role.value)
+                val interactor = koin.get<AccountInteractor>()
+                val before = interactor.account
+                assertNull(before.birthday)
+                assertEquals("new@example.com", before.email)
+                val change = AccountChange.PersonalData("Некорректно", before.birthday)
+                assertIs<ErrorModel>(interactor.update(change).exceptionOrNull())
+                assertEquals(before, interactor.account)
+                val profile = koin.get<ProfileViewModel>()
+                profile.edit(true)
+                profile.save("Орлов Юрий", "29.02.2025")
+                assertTrue(profile.viewState.value.editing)
+                assertNotNull(profile.viewState.value.error)
+                profile.save("Орлов Юрий", " ")
+                assertNull(profile.viewState.first { !it.saving }.birthday)
+                assertNull(profile.viewState.value.error)
 
-            profile.edit(true)
-            profile.save(" Орлов   Юрий ", "29.02.2000")
-            val updated = profile.viewState.first { !it.saving }
-            assertFalse(updated.editing)
-            assertEquals("Юрий Орлов", updated.name)
-            profile.edit(true)
-            profile.save("Иванов Иван", " ")
-            assertEquals("Укажите дату рождения", profile.viewState.value.error)
-            assertTrue(profile.viewState.value.editing)
-            assertFalse(profile.viewState.value.saving)
-            profile.edit(false)
-            profile.setNotifications(false)
-            assertFalse(profile.viewState.first { !it.saving }.notifications)
-            val actual = interactor.load().getOrThrow()
-            assertEquals("Орлов Юрий", actual.fullName)
-            assertEquals(LocalDate(2000, 2, 29), actual.birthday)
-            assertEquals(before.email, actual.email)
-            assertFalse(actual.notifications)
-            val refreshToken = preferences.refreshToken
-            preferences.saveTokens("expired", refreshToken)
-            assertEquals(StartupState.Ready(MainRoute),
-                koin.get<AppViewModel>().startup.first { it != StartupState.Loading })
-            assertNotEquals("expired", preferences.accessToken)
-            assertEquals(refreshToken, preferences.refreshToken)
+                profile.edit(true)
+                profile.save(" Орлов   Юрий ", "29.02.2000")
+                val updated = profile.viewState.first { !it.saving }
+                assertFalse(updated.editing)
+                assertEquals("Юрий Орлов", updated.name)
+                profile.edit(true)
+                profile.save("Иванов Иван", " ")
+                assertEquals("Укажите дату рождения", profile.viewState.value.error)
+                assertTrue(profile.viewState.value.editing)
+                assertFalse(profile.viewState.value.saving)
+                profile.edit(false)
+                profile.setNotifications(false)
+                assertFalse(profile.viewState.first { !it.saving }.notifications)
+                val actual = interactor.load().getOrThrow()
+                assertEquals("Орлов Юрий", actual.fullName)
+                assertEquals(LocalDate(2000, 2, 29), actual.birthday)
+                assertEquals(before.email, actual.email)
+                assertFalse(actual.notifications)
+                val refreshToken = preferences.refreshToken
+                preferences.saveTokens("expired", refreshToken)
+                assertEquals(
+                    StartupState.Ready(MainRoute),
+                    koin.get<AppViewModel>().startup.first { it != StartupState.Loading },
+                )
+                assertNotEquals("expired", preferences.accessToken)
+                assertEquals(refreshToken, preferences.refreshToken)
 
-            preferences.saveTokens("expired-again", "invalid")
-            assertEquals(StartupState.Ready(LoginRoute),
-                koin.get<AppViewModel>().startup.first { it != StartupState.Loading })
-            assertEquals("", preferences.accessToken)
-            assertEquals("", preferences.refreshToken)
-        } finally {
-            app.koin.get<HttpClient>(named("fitness")).close()
-            app.close()
-            Dispatchers.resetMain()
+                preferences.saveTokens("expired-again", "invalid")
+                assertEquals(
+                    StartupState.Ready(LoginRoute),
+                    koin.get<AppViewModel>().startup.first { it != StartupState.Loading },
+                )
+                assertEquals("", preferences.accessToken)
+                assertEquals("", preferences.refreshToken)
+            } finally {
+                app.koin.get<HttpClient>(named("fitness")).close()
+                app.close()
+                Dispatchers.resetMain()
+            }
         }
-    }
 
     @Test
     fun serverRequiresAnExplicitHttpsEndpoint() {
@@ -149,19 +170,26 @@ class AccountTest {
         assertNull(parseBirthday("29.02.2025", day))
         assertEquals(LocalDate(2000, 2, 29), parseBirthday("29.02.2000", day))
         assertNull(parseBirthday("14.12.2026", day))
-        assertEquals(listOf("Расписание", "Тренеры", "Прогресс", "Профиль"),
-            BottomNavTab.forRole(ActiveRole.Client).map { it.label })
-        assertEquals(listOf("Расписание", "Клиенты", "Тренировки", "Профиль"),
-            BottomNavTab.forRole(ActiveRole.Trainer).map { it.label })
+        assertEquals(
+            listOf("Расписание", "Тренеры", "Прогресс", "Профиль"),
+            BottomNavTab.forRole(ActiveRole.Client).map { it.label },
+        )
+        assertEquals(
+            listOf("Расписание", "Клиенты", "Тренировки", "Профиль"),
+            BottomNavTab.forRole(ActiveRole.Trainer).map { it.label },
+        )
     }
 }
-
 
 private class TestPreferences : PreferenceMediator {
     override val installationId = "test-installation"
     override var accessToken = ""
     override var refreshToken = ""
-    override fun saveTokens(accessToken: String, refreshToken: String) {
+
+    override fun saveTokens(
+        accessToken: String,
+        refreshToken: String,
+    ) {
         this.accessToken = accessToken
         this.refreshToken = refreshToken
     }

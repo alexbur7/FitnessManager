@@ -11,10 +11,10 @@ import androidx.compose.material.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -33,8 +33,14 @@ internal fun LoginScreen(
     val state by viewModel.viewState.collectAsStateWithLifecycle()
     val signedIn by rememberUpdatedState(onSignedIn)
     LaunchedEffect(viewModel) { viewModel.signedIn.collect { signedIn() } }
-    LoginContent(state, viewModel::enterEmail, viewModel::enterOtp, viewModel::requestCode,
-        viewModel::confirm, viewModel::changeEmail)
+    LoginContent(
+        state,
+        viewModel::enterEmail,
+        viewModel::enterOtp,
+        viewModel::requestCode,
+        viewModel::confirm,
+        viewModel::changeEmail,
+    )
 }
 
 @Composable
@@ -46,18 +52,25 @@ private fun LoginContent(
     confirm: () -> Unit,
     changeEmail: () -> Unit,
 ) {
-    MaterialTheme(colors = darkColors(
-        primary = AppColors.PurpleEnd,
-        onPrimary = AppColors.BgScreen,
-        background = AppColors.BgScreen,
-        onBackground = AppColors.TextPrimary,
-        surface = AppColors.BgCard,
-        onSurface = AppColors.TextPrimary,
-        error = AppColors.GradientRedOrangeStart,
-    )) {
+    MaterialTheme(
+        colors =
+            darkColors(
+                primary = AppColors.PurpleEnd,
+                onPrimary = AppColors.BgScreen,
+                background = AppColors.BgScreen,
+                onBackground = AppColors.TextPrimary,
+                surface = AppColors.BgCard,
+                onSurface = AppColors.TextPrimary,
+                error = AppColors.GradientRedOrangeStart,
+            ),
+    ) {
         Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.Center) {
             Column(
-                Modifier.widthIn(max = 440.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+                Modifier
+                    .widthIn(max = 440.dp)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
@@ -74,11 +87,12 @@ private fun LoginContent(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !state.busy,
                         singleLine = true,
-                        colors = TextFieldDefaults.outlinedTextFieldColors(
-                            textColor = AppColors.TextPrimary,
-                            unfocusedLabelColor = AppColors.TextSecondary,
-                            unfocusedBorderColor = AppColors.TextMuted,
-                        ),
+                        colors =
+                            TextFieldDefaults.outlinedTextFieldColors(
+                                textColor = AppColors.TextPrimary,
+                                unfocusedLabelColor = AppColors.TextSecondary,
+                                unfocusedBorderColor = AppColors.TextMuted,
+                            ),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { requestCode() }),
                     )
@@ -88,8 +102,11 @@ private fun LoginContent(
                     CodeStep(state, enterOtp, requestCode, confirm, changeEmail)
                 }
                 state.error?.let {
-                    Text(stringResource(it.resource()), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        color = MaterialTheme.colors.error)
+                    Text(
+                        stringResource(it.resource()),
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        color = MaterialTheme.colors.error,
+                    )
                 }
                 if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
@@ -118,55 +135,77 @@ private fun CodeStep(
                 enabled = !state.busy && !state.expired,
                 label = label,
                 onChange = enterOtp,
-                modifier = Modifier.fillMaxWidth().height(56.dp)
-                    .border(1.dp, AppColors.TextMuted, RoundedCornerShape(6.dp)).padding(horizontal = 12.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .border(1.dp, AppColors.TextMuted, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 12.dp),
             )
         }
         LoginButton(stringResource(Res.string.login_confirm), state.canConfirm, confirm)
     }
-    val secondaryColors = ButtonDefaults.textButtonColors(
-        contentColor = AppColors.TextPrimary,
-        disabledContentColor = AppColors.TextSecondary,
-    )
-    TextButton(onClick = requestCode, enabled = state.canRequestCode,
-        modifier = Modifier.heightIn(min = 48.dp), colors = secondaryColors) {
+    val secondaryColors =
+        ButtonDefaults.textButtonColors(
+            contentColor = AppColors.TextPrimary,
+            disabledContentColor = AppColors.TextSecondary,
+        )
+    TextButton(
+        onClick = requestCode,
+        enabled = state.canRequestCode,
+        modifier = Modifier.heightIn(min = 48.dp),
+        colors = secondaryColors,
+    ) {
         Text(
-            if (state.resendSeconds > 0) stringResource(Res.string.login_resend_countdown, state.resendSeconds)
-            else stringResource(Res.string.login_resend)
+            if (state.resendSeconds > 0) {
+                stringResource(Res.string.login_resend_countdown, state.resendSeconds)
+            } else {
+                stringResource(Res.string.login_resend)
+            },
         )
     }
-    TextButton(onClick = changeEmail, enabled = !state.busy,
-        modifier = Modifier.heightIn(min = 48.dp), colors = secondaryColors) {
+    TextButton(
+        onClick = changeEmail,
+        enabled = !state.busy,
+        modifier = Modifier.heightIn(min = 48.dp),
+        colors = secondaryColors,
+    ) {
         Text(stringResource(Res.string.login_change_email))
     }
 }
 
 @Composable
-private fun LoginButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+private fun LoginButton(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
     Button(
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
         shape = RoundedCornerShape(12.dp),
-        colors = ButtonDefaults.buttonColors(
-            backgroundColor = AppColors.PurpleEnd,
-            contentColor = AppColors.BgScreen,
-            disabledBackgroundColor = AppColors.BgCard,
-            disabledContentColor = AppColors.TextSecondary,
-        ),
+        colors =
+            ButtonDefaults.buttonColors(
+                backgroundColor = AppColors.PurpleEnd,
+                contentColor = AppColors.BgScreen,
+                disabledBackgroundColor = AppColors.BgCard,
+                disabledContentColor = AppColors.TextSecondary,
+            ),
     ) {
         Text(label, fontWeight = FontWeight.SemiBold)
     }
 }
 
-private fun LoginError.resource() = when (this) {
-    LoginError.InvalidInput -> Res.string.login_invalid_input
-    LoginError.InvalidCode -> Res.string.login_invalid_code
-    LoginError.Expired -> Res.string.login_expired
-    LoginError.RateLimited -> Res.string.login_rate_limited
-    LoginError.Delivery -> Res.string.login_delivery_failed
-    LoginError.Connection -> Res.string.login_connection_error
-}
+private fun LoginError.resource() =
+    when (this) {
+        LoginError.InvalidInput -> Res.string.login_invalid_input
+        LoginError.InvalidCode -> Res.string.login_invalid_code
+        LoginError.Expired -> Res.string.login_expired
+        LoginError.RateLimited -> Res.string.login_rate_limited
+        LoginError.Delivery -> Res.string.login_delivery_failed
+        LoginError.Connection -> Res.string.login_connection_error
+    }
 
 @Composable
 internal expect fun OtpField(

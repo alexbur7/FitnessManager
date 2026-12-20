@@ -15,12 +15,13 @@ import ru.alexbur.fintess_manager.feature.calendar.presentation.CalendarSelectio
 import ru.alexbur.fintess_manager.feature.calendar.presentation.CalendarViewModel
 import ru.alexbur.fintess_manager.feature.calendar.presentation.create.CreateWorkoutViewModel
 
-val calendarModule = module {
-    single { CalendarApi(get(named("fitness"))) }
-    factoryOf(::CalendarMapper)
-    factoryOf(::CalendarInteractor)
-    factoryOf(::CalendarRepositoryImpl) { bind<CalendarRepository>() }
-    singleOf(::CalendarSelection)
-    viewModel { CalendarViewModel(get(), get(), get()) }
-    viewModel { parameters -> CreateWorkoutViewModel(parameters.get(), get(), get(), get()) }
-}
+val calendarModule =
+    module {
+        single { CalendarApi(get(named("fitness"))) }
+        factoryOf(::CalendarMapper)
+        factoryOf(::CalendarInteractor)
+        factoryOf(::CalendarRepositoryImpl) { bind<CalendarRepository>() }
+        singleOf(::CalendarSelection)
+        viewModel { CalendarViewModel(get(), get(), get()) }
+        viewModel { parameters -> CreateWorkoutViewModel(parameters.get(), get(), get(), get()) }
+    }

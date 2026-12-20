@@ -14,24 +14,26 @@ import ru.alexbur.fintess_manager.feature.login.data.models.response.LoginRespon
 internal class LoginApi(
     private val client: HttpClient,
 ) {
-
-    suspend fun getOtp(email: String): GetOtpResponse {
-        return client.post("login/get-otp") {
-            contentType(ContentType.Application.Json)
-            setBody(
-                GetOtpRequest(
-                    email = email
+    suspend fun getOtp(email: String): GetOtpResponse =
+        client
+            .post("login/get-otp") {
+                contentType(ContentType.Application.Json)
+                setBody(
+                    GetOtpRequest(
+                        email = email,
+                    ),
                 )
-            )
-        }.body()
-    }
+            }.body()
 
-    suspend fun login(challengeId: String, otp: String): LoginResponse {
-        return client.post("login/send-otp") {
-            contentType(ContentType.Application.Json)
-            setBody(
-                LoginRequest(challengeId = challengeId, otp = otp)
-            )
-        }.body()
-    }
+    suspend fun login(
+        challengeId: String,
+        otp: String,
+    ): LoginResponse =
+        client
+            .post("login/send-otp") {
+                contentType(ContentType.Application.Json)
+                setBody(
+                    LoginRequest(challengeId = challengeId, otp = otp),
+                )
+            }.body()
 }

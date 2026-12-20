@@ -1,6 +1,5 @@
 package ru.alexbur.fintess_manager.feature.clients.di
 
-import ru.alexbur.fintess_manager.common_presentation.session.RoleProvider
 import kotlinx.datetime.TimeZone
 import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.factoryOf
@@ -8,6 +7,7 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
+import ru.alexbur.fintess_manager.common_presentation.session.RoleProvider
 import ru.alexbur.fintess_manager.feature.clients.data.api.ClientTrainingsApi
 import ru.alexbur.fintess_manager.feature.clients.data.api.ClientsApi
 import ru.alexbur.fintess_manager.feature.clients.data.api.InvitationsApi
@@ -34,34 +34,38 @@ import ru.alexbur.fintess_manager.feature.clients.presentation.invitation.Invita
 import ru.alexbur.fintess_manager.feature.clients.presentation.list.ClientsViewModel
 import ru.alexbur.fintess_manager.feature.clients.presentation.trainers.TrainersViewModel
 
-val clientsModule = module {
-    single { ClientsApi(get(named("fitness"))) }
-    single { TrainersApi(get(named("fitness"))) }
-    single { ClientTrainingsApi(get(named("fitness"))) }
-    single { InvitationsApi(get(named("fitness"))) }
+val clientsModule =
+    module {
+        single { ClientsApi(get(named("fitness"))) }
+        single { TrainersApi(get(named("fitness"))) }
+        single { ClientTrainingsApi(get(named("fitness"))) }
+        single { InvitationsApi(get(named("fitness"))) }
 
-    factoryOf(::ClientsMapper)
-    factoryOf(::ClientDetailMapper)
-    factoryOf(::ClientTrainingMapper)
-    factoryOf(::TrainerMapper)
-    factoryOf(::InvitationMapper)
-    factoryOf(::ClientsRepositoryImpl) { bind<ClientsRepository>() }
-    factoryOf(::ClientTrainingsRepositoryImpl) { bind<ClientTrainingsRepository>() }
-    factoryOf(::TrainersRepositoryImpl) { bind<TrainersRepository>() }
-    factoryOf(::InvitationsRepositoryImpl) { bind<InvitationsRepository>() }
-    factoryOf(::ClientsInteractor)
-    factoryOf(::TrainersInteractor)
-    factoryOf(::RelationshipsInteractor)
-    viewModelOf(::ClientsViewModel)
-    viewModel { InvitationViewModel(get(), get(), TimeZone.of(get<RoleProvider>().timeZone)) }
-    viewModelOf(::TrainersViewModel)
-    viewModel { parameters ->
-        val relationshipId = parameters.get<String>()
-        val trainerProfile = parameters.get<Boolean>()
-        val repository = if (trainerProfile) get<TrainersRepository>() else get<ClientTrainingsRepository>()
-        ClientTrainingsViewModel(
-            relationshipId, ClientTrainingsInteractor(repository), get(), trainerProfile,
-            TimeZone.of(get<RoleProvider>().timeZone),
-        )
+        factoryOf(::ClientsMapper)
+        factoryOf(::ClientDetailMapper)
+        factoryOf(::ClientTrainingMapper)
+        factoryOf(::TrainerMapper)
+        factoryOf(::InvitationMapper)
+        factoryOf(::ClientsRepositoryImpl) { bind<ClientsRepository>() }
+        factoryOf(::ClientTrainingsRepositoryImpl) { bind<ClientTrainingsRepository>() }
+        factoryOf(::TrainersRepositoryImpl) { bind<TrainersRepository>() }
+        factoryOf(::InvitationsRepositoryImpl) { bind<InvitationsRepository>() }
+        factoryOf(::ClientsInteractor)
+        factoryOf(::TrainersInteractor)
+        factoryOf(::RelationshipsInteractor)
+        viewModelOf(::ClientsViewModel)
+        viewModel { InvitationViewModel(get(), get(), TimeZone.of(get<RoleProvider>().timeZone)) }
+        viewModelOf(::TrainersViewModel)
+        viewModel { parameters ->
+            val relationshipId = parameters.get<String>()
+            val trainerProfile = parameters.get<Boolean>()
+            val repository = if (trainerProfile) get<TrainersRepository>() else get<ClientTrainingsRepository>()
+            ClientTrainingsViewModel(
+                relationshipId,
+                ClientTrainingsInteractor(repository),
+                get(),
+                trainerProfile,
+                TimeZone.of(get<RoleProvider>().timeZone),
+            )
+        }
     }
-}

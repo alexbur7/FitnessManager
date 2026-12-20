@@ -11,12 +11,14 @@ internal class ProgressRepositoryImpl(
     private val mapper: ProgressMapper,
     private val dispatcherProvider: DispatcherProvider,
 ) : ProgressRepository {
-    override suspend fun load(): Progress = withContext(dispatcherProvider.io()) {
-        mapper.map(api.getProgress())
-    }
+    override suspend fun load(): Progress =
+        withContext(dispatcherProvider.io()) {
+            mapper.map(api.getProgress())
+        }
 
-    override suspend fun save(measurement: Weighing): Progress = withContext(dispatcherProvider.io()) {
-        val response = api.putWeight(measurement.date.toString(), WeightRequest(measurement.tenths))
-        mapper.map(response)
-    }
+    override suspend fun save(measurement: Weighing): Progress =
+        withContext(dispatcherProvider.io()) {
+            val response = api.putWeight(measurement.date.toString(), WeightRequest(measurement.tenths))
+            mapper.map(response)
+        }
 }

@@ -34,14 +34,15 @@ class PreferenceMediatorTest {
     fun restoredLegacySettingsCannotRestoreAnInstallationOrItsSession() {
         val original = open(MemoryStorage())
         original.saveTokens("access", "refresh")
-        val restoredSettings = MapSettings(
-            "installation_id_$endpoint" to original.installationId,
-            "access_token_$endpoint" to original.accessToken,
-            "refresh_token_$endpoint" to original.refreshToken,
-            "access_token_key" to "older-access",
-            "refresh_token_key" to "older-refresh",
-            "unrelated_setting" to "keep",
-        )
+        val restoredSettings =
+            MapSettings(
+                "installation_id_$endpoint" to original.installationId,
+                "access_token_$endpoint" to original.accessToken,
+                "refresh_token_$endpoint" to original.refreshToken,
+                "access_token_key" to "older-access",
+                "refresh_token_key" to "older-refresh",
+                "unrelated_setting" to "keep",
+            )
 
         val restored = open(MemoryStorage(), restoredSettings)
         assertNotEquals(original.installationId, restored.installationId)
@@ -65,13 +66,20 @@ class PreferenceMediatorTest {
         assertEquals("", open(MemoryStorage(), settings).accessToken)
     }
 
-    private fun open(storage: MemoryStorage, legacy: MapSettings = MapSettings()) =
-        PreferenceMediatorImpl(endpoint, { storage }, { legacy })
+    private fun open(
+        storage: MemoryStorage,
+        legacy: MapSettings = MapSettings(),
+    ) = PreferenceMediatorImpl(endpoint, { storage }, { legacy })
 
     private class MemoryStorage : SessionStorage {
         private val values = mutableMapOf<String, String>()
+
         override fun read(scope: String) = values[scope]
-        override fun write(scope: String, value: String) {
+
+        override fun write(
+            scope: String,
+            value: String,
+        ) {
             values[scope] = value
         }
     }

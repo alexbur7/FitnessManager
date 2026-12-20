@@ -28,15 +28,16 @@ fun BaseScreen(
             if (toolbarState != null) {
                 TopAppBar(
                     title = { Text(toolbarState.title.getText()) },
-                    navigationIcon = if (toolbarState.hasExit) {
-                        {
-                            IconButton(onClick = onBackClick) {
-                                Text(text = "←")
+                    navigationIcon =
+                        if (toolbarState.hasExit) {
+                            {
+                                IconButton(onClick = onBackClick) {
+                                    Text(text = "←")
+                                }
                             }
-                        }
-                    } else {
-                        null
-                    },
+                        } else {
+                            null
+                        },
                 )
             }
             content()

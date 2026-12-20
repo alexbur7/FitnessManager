@@ -5,7 +5,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 @Immutable
-sealed class ComposeTextStyle(val colorProvider: ColorComposeProvider) {
+sealed class ComposeTextStyle(
+    val colorProvider: ColorComposeProvider,
+) {
     data class Text(
         val data: String,
         val color: ColorComposeProvider = ColorComposeProvider { Color.Unspecified },
@@ -32,13 +34,17 @@ sealed class ComposeTextStyle(val colorProvider: ColorComposeProvider) {
 }
 
 @Composable
-fun ComposeTextStyle.getText(): String {
-    return when (this) {
+fun ComposeTextStyle.getText(): String =
+    when (this) {
         is ComposeTextStyle.Resource -> {
             ""
         }
 
-        is ComposeTextStyle.ResourceParams -> TODO()
-        is ComposeTextStyle.Text -> TODO()
+        is ComposeTextStyle.ResourceParams -> {
+            TODO()
+        }
+
+        is ComposeTextStyle.Text -> {
+            TODO()
+        }
     }
-}

@@ -19,24 +19,26 @@ private fun ClientPreview() = SchedulePreview(ActiveRole.Client)
 
 @Composable
 private fun SchedulePreview(role: ActiveRole) {
-    val state = CalendarViewState(
-        days = weekDays.mapIndexed { index, name -> CalendarDay(name, index + 23, index == 3) },
-        selectedDayNumber = 26,
-        role = role,
-        sectionTitle = "Сегодня — 1 тренировка",
-        workouts = listOf(WorkoutItem("11:30", "12:30", "Кардио + растяжка", "Алексей Смирнов", WorkoutStatus.Soon)),
-    )
+    val state =
+        CalendarViewState(
+            days = weekDays.mapIndexed { index, name -> CalendarDay(name, index + 23, index == 3) },
+            selectedDayNumber = 26,
+            role = role,
+            sectionTitle = "Сегодня — 1 тренировка",
+            workouts = listOf(WorkoutItem("11:30", "12:30", "Кардио + растяжка", "Алексей Смирнов", WorkoutStatus.Soon)),
+        )
     CalendarScreenContent(state, {}, {}, {}, {})
 }
 
 @Composable
 @Preview(widthDp = 375, heightDp = 812)
 private fun FormPreview() {
-    val state = CreateWorkoutState(
-        date = LocalDate(2026, 6, 26),
-        client = ClientOption("1", "Мария Козлова", 5),
-        title = "Кардио + растяжка",
-        time = "1130",
-    )
+    val state =
+        CreateWorkoutState(
+            date = LocalDate(2026, 6, 26),
+            client = ClientOption("1", "Мария Козлова", 5),
+            title = "Кардио + растяжка",
+            time = "1130",
+        )
     CreateWorkoutScreenContent(state, {}, {})
 }

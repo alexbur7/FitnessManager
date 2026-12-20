@@ -15,6 +15,14 @@ internal interface CalendarRepository {
         timeZone: String,
     ): List<Appointment>
 
-    suspend fun clients(query: String, limit: Int, offset: Int): ClientOptionsPage
-    suspend fun create(draft: WorkoutDraft, idempotencyKey: String): CreatedWorkouts
+    suspend fun clients(
+        query: String,
+        limit: Int,
+        offset: Int,
+    ): ClientOptionsPage
+
+    suspend fun create(
+        draft: WorkoutDraft,
+        idempotencyKey: String,
+    ): CreatedWorkouts
 }

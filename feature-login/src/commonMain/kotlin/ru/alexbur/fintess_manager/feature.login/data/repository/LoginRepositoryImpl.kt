@@ -15,17 +15,18 @@ internal class LoginRepositoryImpl(
     private val dispatcherProvider: DispatcherProvider,
     private val preferenceMediator: PreferenceMediator,
 ) : LoginRepository {
-
-    override suspend fun getOtp(email: String): GetOtp = withContext(dispatcherProvider.io()) {
-        mapper.map(api.getOtp(email))
-    }
+    override suspend fun getOtp(email: String): GetOtp =
+        withContext(dispatcherProvider.io()) {
+            mapper.map(api.getOtp(email))
+        }
 
     override suspend fun login(
         challengeId: String,
-        otp: String
-    ): Login = withContext(dispatcherProvider.io()) {
-        mapper.map(api.login(challengeId, otp)).also {
-            preferenceMediator.saveTokens(it.accessToken, it.refreshToken)
+        otp: String,
+    ): Login =
+        withContext(dispatcherProvider.io()) {
+            mapper.map(api.login(challengeId, otp)).also {
+                preferenceMediator.saveTokens(it.accessToken, it.refreshToken)
+            }
         }
-    }
 }

@@ -10,7 +10,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class ClientTrainingsFormattersTest {
-
     @Test
     fun `formatWeight rounds to one decimal digit`() {
         assertEquals("68.4", formatWeight(68.44))
@@ -23,22 +22,25 @@ class ClientTrainingsFormattersTest {
 
     @Test
     fun `buildSectionTitle pluralizes single training`() {
-        assertEquals("Сегодня — 1 тренировка",
-            buildSectionTitle(count = 1, isToday = true, dayName = "Пн")
+        assertEquals(
+            "Сегодня — 1 тренировка",
+            buildSectionTitle(count = 1, isToday = true, dayName = "Пн"),
         )
     }
 
     @Test
     fun `buildSectionTitle pluralizes few trainings`() {
-        assertEquals("Пн — 2 тренировки",
-            buildSectionTitle(count = 2, isToday = false, dayName = "Пн")
+        assertEquals(
+            "Пн — 2 тренировки",
+            buildSectionTitle(count = 2, isToday = false, dayName = "Пн"),
         )
     }
 
     @Test
     fun `buildSectionTitle pluralizes many trainings`() {
-        assertEquals("Пн — 5 тренировок",
-            buildSectionTitle(count = 5, isToday = false, dayName = "Пн")
+        assertEquals(
+            "Пн — 5 тренировок",
+            buildSectionTitle(count = 5, isToday = false, dayName = "Пн"),
         )
     }
 

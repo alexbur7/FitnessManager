@@ -23,9 +23,14 @@ internal open class TestCalendarRepository : CalendarRepository {
         timeZone: String,
     ): List<Appointment> = error("Unexpected week request")
 
-    override suspend fun clients(query: String, limit: Int, offset: Int): ClientOptionsPage =
-        error("Unexpected clients request")
+    override suspend fun clients(
+        query: String,
+        limit: Int,
+        offset: Int,
+    ): ClientOptionsPage = error("Unexpected clients request")
 
-    override suspend fun create(draft: WorkoutDraft, idempotencyKey: String): CreatedWorkouts =
-        error("Unexpected create request")
+    override suspend fun create(
+        draft: WorkoutDraft,
+        idempotencyKey: String,
+    ): CreatedWorkouts = error("Unexpected create request")
 }

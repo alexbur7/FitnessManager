@@ -13,9 +13,11 @@ import kotlinx.coroutines.selects.SelectClause1
 import kotlinx.coroutines.selects.SelectClause2
 import ru.alexbur.fintess_manager.common_presentation.mvi.ViewEvent
 
-class MutableEventFlow : EventFlow(), Channel<ViewEvent> {
-
+class MutableEventFlow :
+    EventFlow(),
+    Channel<ViewEvent> {
     private val viewEventChannel = Channel<ViewEvent>(Channel.BUFFERED)
+
     override suspend fun collect(collector: FlowCollector<ViewEvent>) {
         viewEventChannel.receiveAsFlow().collect(collector)
     }
@@ -30,13 +32,9 @@ class MutableEventFlow : EventFlow(), Channel<ViewEvent> {
         viewEventChannel.send(element)
     }
 
-    override fun trySend(element: ViewEvent): ChannelResult<Unit> {
-        return viewEventChannel.trySend(element)
-    }
+    override fun trySend(element: ViewEvent): ChannelResult<Unit> = viewEventChannel.trySend(element)
 
-    override fun close(cause: Throwable?): Boolean {
-        return viewEventChannel.close(cause)
-    }
+    override fun close(cause: Throwable?): Boolean = viewEventChannel.close(cause)
 
     override fun invokeOnClose(handler: (Throwable?) -> Unit) {
         viewEventChannel.invokeOnClose(handler)
@@ -54,31 +52,24 @@ class MutableEventFlow : EventFlow(), Channel<ViewEvent> {
     override val onReceiveCatching: SelectClause1<ChannelResult<ViewEvent>>
         get() = viewEventChannel.onReceiveCatching
 
-    override suspend fun receive(): ViewEvent {
-        return viewEventChannel.receive()
-    }
+    override suspend fun receive(): ViewEvent = viewEventChannel.receive()
 
-    override suspend fun receiveCatching(): ChannelResult<ViewEvent> {
-        return viewEventChannel.receiveCatching()
-    }
+    override suspend fun receiveCatching(): ChannelResult<ViewEvent> = viewEventChannel.receiveCatching()
 
-    override fun tryReceive(): ChannelResult<ViewEvent> {
-        return viewEventChannel.tryReceive()
-    }
+    override fun tryReceive(): ChannelResult<ViewEvent> = viewEventChannel.tryReceive()
 
-    override fun iterator(): ChannelIterator<ViewEvent> {
-        return viewEventChannel.iterator()
-    }
+    override fun iterator(): ChannelIterator<ViewEvent> = viewEventChannel.iterator()
 
     override fun cancel(cause: CancellationException?) {
         viewEventChannel.cancel(cause)
     }
 
     @Deprecated("Use another cancel")
-    override fun cancel(cause: Throwable?): Boolean {
-        return if (cause is CancellationException?) {
+    override fun cancel(cause: Throwable?): Boolean =
+        if (cause is CancellationException?) {
             viewEventChannel.cancel(cause)
             true
-        } else false
-    }
+        } else {
+            false
+        }
 }

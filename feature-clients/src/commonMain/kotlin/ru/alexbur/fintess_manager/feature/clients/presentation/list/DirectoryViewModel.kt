@@ -15,25 +15,28 @@ import ru.alexbur.fintess_manager.common_presentation.error_handler.FitnessManag
 import ru.alexbur.fintess_manager.common_presentation.mvi.Navigation
 import ru.alexbur.fintess_manager.navigation.Route
 
-internal data class DirectoryPage(val rows: List<ClientItem>, val total: Int)
+internal data class DirectoryPage(
+    val rows: List<ClientItem>,
+    val total: Int,
+)
 
 internal abstract class DirectoryViewModel(
     private val errorHandler: FitnessManagerErrorHandler,
     private val detailRoute: (String) -> Route,
     private val fetch: suspend (limit: Int, offset: Int, query: String) -> Result<DirectoryPage>,
 ) : ViewModel() {
-
     private val limit = 20
     private var canOpenClient = false
     private var resumedOnce = false
 
-    private val _viewState = MutableStateFlow(
-        ClientsViewState(
-            clients = emptyList(),
-            clientCount = 0,
-            isLoading = true,
-        ),
-    )
+    private val _viewState =
+        MutableStateFlow(
+            ClientsViewState(
+                clients = emptyList(),
+                clientCount = 0,
+                isLoading = true,
+            ),
+        )
     val viewState: StateFlow<ClientsViewState> = _viewState.asStateFlow()
 
     private val _viewEvent = MutableEventFlow()
@@ -86,39 +89,45 @@ internal abstract class DirectoryViewModel(
         if (_viewEvent.trySend(event).isFailure) canOpenClient = true
     }
 
-    private fun loadClients(offset: Int = 0, pageSize: Int = limit, refresh: Boolean = false) {
+    private fun loadClients(
+        offset: Int = 0,
+        pageSize: Int = limit,
+        refresh: Boolean = false,
+    ) {
         val isNextPage = offset > 0
         _viewState.update {
-            if (isNextPage) it.copy(isLoadingNextPage = true, nextPageFailed = false)
-            else it.copy(isLoading = !refresh || it.clients.isEmpty(), isError = false, isLoadingNextPage = false, nextPageFailed = false)
+            if (isNextPage) {
+                it.copy(isLoadingNextPage = true, nextPageFailed = false)
+            } else {
+                it.copy(isLoading = !refresh || it.clients.isEmpty(), isError = false, isLoadingNextPage = false, nextPageFailed = false)
+            }
         }
         request?.cancel()
         val query = _viewState.value.query.trim()
-        request = viewModelScope.launch {
-            val result = fetch(pageSize, offset, query)
-            ensureActive()
-            result
-                .onSuccess { page ->
-                    _viewState.update { state ->
-                        state.copy(
-                            clients = if (isNextPage) (state.clients + page.rows).distinctBy { it.id } else page.rows,
-                            clientCount = page.total,
-                            isLoading = false,
-                            isLoadingNextPage = false,
-                        )
+        request =
+            viewModelScope.launch {
+                val result = fetch(pageSize, offset, query)
+                ensureActive()
+                result
+                    .onSuccess { page ->
+                        _viewState.update { state ->
+                            state.copy(
+                                clients = if (isNextPage) (state.clients + page.rows).distinctBy { it.id } else page.rows,
+                                clientCount = page.total,
+                                isLoading = false,
+                                isLoadingNextPage = false,
+                            )
+                        }
+                    }.onFailure { error: Throwable ->
+                        if (isNextPage) {
+                            _viewState.update { it.copy(isLoadingNextPage = false, nextPageFailed = true) }
+                            _viewEvent.send(errorHandler.handleError(error))
+                        } else if (refresh && viewState.value.clients.isNotEmpty()) {
+                            _viewEvent.send(errorHandler.handleError(error))
+                        } else {
+                            _viewState.update { it.copy(isLoading = false, isError = true) }
+                        }
                     }
-                }
-                .onFailure { error: Throwable ->
-                    if (isNextPage) {
-                        _viewState.update { it.copy(isLoadingNextPage = false, nextPageFailed = true) }
-                        _viewEvent.send(errorHandler.handleError(error))
-                    } else if (refresh && viewState.value.clients.isNotEmpty()) {
-                        _viewEvent.send(errorHandler.handleError(error))
-                    } else {
-                        _viewState.update { it.copy(isLoading = false, isError = true) }
-                    }
-                }
-        }
+            }
     }
-
 }

@@ -6,7 +6,9 @@ import kotlinx.coroutines.IO
 
 interface DispatcherProvider {
     fun io(): CoroutineDispatcher
+
     fun default(): CoroutineDispatcher
+
     fun main(): CoroutineDispatcher
 }
 

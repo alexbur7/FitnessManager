@@ -21,9 +21,9 @@ import ru.alexbur.fintess_manager.common_presentation.error_handler.FitnessManag
 import ru.alexbur.fintess_manager.common_presentation.utils.computeAvatarGradient
 import ru.alexbur.fintess_manager.feature.clients.domain.interactor.ClientTrainingsInteractor
 import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientDetail
-import ru.alexbur.fintess_manager.feature.clients.domain.models.TrainerDetail
 import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientTraining
 import ru.alexbur.fintess_manager.feature.clients.domain.models.ClientTrainingStatus
+import ru.alexbur.fintess_manager.feature.clients.domain.models.TrainerDetail
 
 internal class ClientTrainingsViewModel(
     private val relationshipId: String,
@@ -32,33 +32,38 @@ internal class ClientTrainingsViewModel(
     trainerProfile: Boolean = false,
     private val timeZone: TimeZone = TimeZone.currentSystemDefault(),
 ) : ViewModel() {
-
     private val dayNames = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
 
-    private val today = Clock.System.now().toLocalDateTime(timeZone).date
+    private val today =
+        Clock.System
+            .now()
+            .toLocalDateTime(timeZone)
+            .date
     private val monday = today.minus(today.dayOfWeek.ordinal, DateTimeUnit.DAY)
 
     // Без NextWeek/PreviousWeek (см. plan.md) неделя фиксирована на момент создания ViewModel.
-    private val weekDays: List<TrainingDay> = (0..6).map { i ->
-        val date = monday.plus(i, DateTimeUnit.DAY)
-        TrainingDay(
-            name = dayNames[i],
-            number = date.dayOfMonth,
-            isToday = date == today,
-            date = date,
-        )
-    }
+    private val weekDays: List<TrainingDay> =
+        (0..6).map { i ->
+            val date = monday.plus(i, DateTimeUnit.DAY)
+            TrainingDay(
+                name = dayNames[i],
+                number = date.dayOfMonth,
+                isToday = date == today,
+                date = date,
+            )
+        }
 
-    private val _viewState = MutableStateFlow(
-        ClientTrainingsViewState(
-            clientName = "",
-            trainerProfile = trainerProfile,
-            initials = "",
-            avatarGradient = computeAvatarGradient(relationshipId),
-            days = weekDays,
-            selectedDayNumber = today.dayOfMonth,
-        ),
-    )
+    private val _viewState =
+        MutableStateFlow(
+            ClientTrainingsViewState(
+                clientName = "",
+                trainerProfile = trainerProfile,
+                initials = "",
+                avatarGradient = computeAvatarGradient(relationshipId),
+                days = weekDays,
+                selectedDayNumber = today.dayOfMonth,
+            ),
+        )
     val viewState: StateFlow<ClientTrainingsViewState> = _viewState.asStateFlow()
 
     private val _viewEvent = MutableEventFlow()
@@ -93,39 +98,45 @@ internal class ClientTrainingsViewModel(
     private fun loadClientDetail() {
         _viewState.update { it.copy(isDetailLoading = true, isDetailError = false) }
         detailJob?.cancel()
-        detailJob = viewModelScope.launch {
-            val result = interactor.getDetail(relationshipId)
-            ensureActive()
-            result
-                .onSuccess { detail ->
-                    _viewState.update {
-                        val profile = it.copy(
-                            clientName = detail.name,
-                            initials = computeInitials(detail.name),
-                            isDetailLoading = false,
-                            isDetailError = false,
-                            clientSinceText = formatClientSince(detail.clientSince),
-                            remainingWorkouts = detail.remainingWorkouts,
-                            workoutsStatusText = detail.workoutsStatus,
-                        )
-                        when (detail) {
-                            is ClientDetail -> profile.copy(
-                                weightText = formatWeight(detail.weightKg),
-                                heightText = detail.heightCm.toString(),
-                                ageText = countText(detail.age, "год", "года", "лет"),
-                            )
-                            is TrainerDetail -> profile.copy(
-                                togetherText = formatTogether(detail.clientSince, today),
-                                totalText = workoutCount(detail.totalWorkouts),
-                            )
+        detailJob =
+            viewModelScope.launch {
+                val result = interactor.getDetail(relationshipId)
+                ensureActive()
+                result
+                    .onSuccess { detail ->
+                        _viewState.update {
+                            val profile =
+                                it.copy(
+                                    clientName = detail.name,
+                                    initials = computeInitials(detail.name),
+                                    isDetailLoading = false,
+                                    isDetailError = false,
+                                    clientSinceText = formatClientSince(detail.clientSince),
+                                    remainingWorkouts = detail.remainingWorkouts,
+                                    workoutsStatusText = detail.workoutsStatus,
+                                )
+                            when (detail) {
+                                is ClientDetail -> {
+                                    profile.copy(
+                                        weightText = formatWeight(detail.weightKg),
+                                        heightText = detail.heightCm.toString(),
+                                        ageText = countText(detail.age, "год", "года", "лет"),
+                                    )
+                                }
+
+                                is TrainerDetail -> {
+                                    profile.copy(
+                                        togetherText = formatTogether(detail.clientSince, today),
+                                        totalText = workoutCount(detail.totalWorkouts),
+                                    )
+                                }
+                            }
                         }
+                    }.onFailure { error: Throwable ->
+                        _viewState.update { it.copy(isDetailLoading = false, isDetailError = true) }
+                        _viewEvent.send(errorHandler.handleError(error))
                     }
-                }
-                .onFailure { error: Throwable ->
-                    _viewState.update { it.copy(isDetailLoading = false, isDetailError = true) }
-                    _viewEvent.send(errorHandler.handleError(error))
-                }
-        }
+            }
     }
 
     private fun loadTrainings(dayNumber: Int) {
@@ -140,38 +151,41 @@ internal class ClientTrainingsViewModel(
                 isTrainingsError = false,
             )
         }
-        trainingsJob = viewModelScope.launch {
-            val result = interactor.getTrainings(relationshipId, day.date.toString())
-            ensureActive()
-            result
-                .onSuccess { trainings ->
-                    _viewState.update {
-                        it.copy(
-                            trainings = trainings.map { training -> training.toClientTrainingItem() },
-                            sectionTitle = buildSectionTitle(
-                                count = trainings.size,
-                                isToday = day.isToday,
-                                dayName = day.name,
-                            ),
-                            isTrainingsLoading = false,
-                            isTrainingsError = false,
-                        )
+        trainingsJob =
+            viewModelScope.launch {
+                val result = interactor.getTrainings(relationshipId, day.date.toString())
+                ensureActive()
+                result
+                    .onSuccess { trainings ->
+                        _viewState.update {
+                            it.copy(
+                                trainings = trainings.map { training -> training.toClientTrainingItem() },
+                                sectionTitle =
+                                    buildSectionTitle(
+                                        count = trainings.size,
+                                        isToday = day.isToday,
+                                        dayName = day.name,
+                                    ),
+                                isTrainingsLoading = false,
+                                isTrainingsError = false,
+                            )
+                        }
+                    }.onFailure { error: Throwable ->
+                        _viewState.update { it.copy(isTrainingsLoading = false, isTrainingsError = true) }
+                        _viewEvent.send(errorHandler.handleError(error))
                     }
-                }
-                .onFailure { error: Throwable ->
-                    _viewState.update { it.copy(isTrainingsLoading = false, isTrainingsError = true) }
-                    _viewEvent.send(errorHandler.handleError(error))
-                }
-        }
+            }
     }
 
-    private fun ClientTraining.toClientTrainingItem() = ClientTrainingItem(
-        id = id,
-        timeRange = "$startTime — $endTime",
-        subtitle = "$title - $durationMinutes минут",
-        status = when (status) {
-            ClientTrainingStatus.ACTIVE -> TrainingStatus.Active
-            ClientTrainingStatus.SOON -> TrainingStatus.Soon
-        },
-    )
+    private fun ClientTraining.toClientTrainingItem() =
+        ClientTrainingItem(
+            id = id,
+            timeRange = "$startTime — $endTime",
+            subtitle = "$title - $durationMinutes минут",
+            status =
+                when (status) {
+                    ClientTrainingStatus.ACTIVE -> TrainingStatus.Active
+                    ClientTrainingStatus.SOON -> TrainingStatus.Soon
+                },
+        )
 }

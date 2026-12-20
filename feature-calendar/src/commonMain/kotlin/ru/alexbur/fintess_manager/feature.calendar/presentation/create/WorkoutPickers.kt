@@ -28,19 +28,38 @@ import ru.alexbur.fintess_manager.feature.calendar.domain.models.ClientOption
 import ru.alexbur.fintess_manager.feature.calendar.presentation.weekDays
 import ru.alexbur.fintess_manager.uikit.AppColors
 
-private val months = listOf(
-    "января", "февраля", "марта", "апреля", "мая", "июня",
-    "июля", "августа", "сентября", "октября", "ноября", "декабря",
-)
+private val months =
+    listOf(
+        "января",
+        "февраля",
+        "марта",
+        "апреля",
+        "мая",
+        "июня",
+        "июля",
+        "августа",
+        "сентября",
+        "октября",
+        "ноября",
+        "декабря",
+    )
 
 internal fun formatDate(date: LocalDate): String =
     "${weekDays[date.dayOfWeek.ordinal]}, ${date.dayOfMonth} ${months[date.monthNumber - 1]} ${date.year}"
 
 @Composable
-private fun PickerDialog(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+private fun PickerDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Dialog(onDismissRequest = onDismiss) {
         Column(
-            Modifier.widthIn(max = 440.dp).fillMaxWidth().background(AppColors.BgCard, fieldShape).padding(16.dp),
+            Modifier
+                .widthIn(max = 440.dp)
+                .fillMaxWidth()
+                .background(AppColors.BgCard, fieldShape)
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(title, fontSize = 17.sp, color = AppColors.TextPrimary, fontWeight = FontWeight.Bold)
@@ -53,7 +72,10 @@ private fun PickerDialog(title: String, onDismiss: () -> Unit, content: @Composa
 }
 
 @Composable
-internal fun ClientPicker(state: ClientPickerState, onAction: (CreateAction) -> Unit) {
+internal fun ClientPicker(
+    state: ClientPickerState,
+    onAction: (CreateAction) -> Unit,
+) {
     PickerDialog("Выберите клиента", { onAction(CreateAction.ClosePicker) }) {
         Input(state.query, "Поиск клиентов", "Поиск клиентов…", Modifier.fillMaxWidth().field()) {
             onAction(CreateAction.Search(it))
@@ -61,7 +83,8 @@ internal fun ClientPicker(state: ClientPickerState, onAction: (CreateAction) -> 
         LazyColumn(Modifier.weight(1f, fill = false)) {
             items(state.clients, key = { it.relationshipId }) { client ->
                 Box(
-                    Modifier.fillMaxWidth()
+                    Modifier
+                        .fillMaxWidth()
                         .clickable(role = Role.Button) { onAction(CreateAction.PickClient(client.relationshipId)) }
                         .padding(vertical = 10.dp),
                 ) {
@@ -70,19 +93,30 @@ internal fun ClientPicker(state: ClientPickerState, onAction: (CreateAction) -> 
             }
             item {
                 when {
-                    state.loading -> CircularProgressIndicator(Modifier.size(24.dp), color = AppColors.Purple)
-                    state.error != null -> Column {
-                        Text(state.error, color = AppColors.GradientRedOrangeStart)
-                        TextButton(onClick = { onAction(CreateAction.LoadPage) }) {
-                            Text("Повторить", color = AppColors.TextPrimary)
+                    state.loading -> {
+                        CircularProgressIndicator(Modifier.size(24.dp), color = AppColors.Purple)
+                    }
+
+                    state.error != null -> {
+                        Column {
+                            Text(state.error, color = AppColors.GradientRedOrangeStart)
+                            TextButton(onClick = { onAction(CreateAction.LoadPage) }) {
+                                Text("Повторить", color = AppColors.TextPrimary)
+                            }
                         }
                     }
-                    state.clients.isEmpty() -> Text(
-                        if (state.query.isBlank()) "Пока нет клиентов" else "Никого не нашли",
-                        color = AppColors.TextSecondary,
-                    )
-                    state.hasMore -> TextButton(onClick = { onAction(CreateAction.LoadPage) }) {
-                        Text("Загрузить ещё", color = AppColors.TextPrimary)
+
+                    state.clients.isEmpty() -> {
+                        Text(
+                            if (state.query.isBlank()) "Пока нет клиентов" else "Никого не нашли",
+                            color = AppColors.TextSecondary,
+                        )
+                    }
+
+                    state.hasMore -> {
+                        TextButton(onClick = { onAction(CreateAction.LoadPage) }) {
+                            Text("Загрузить ещё", color = AppColors.TextPrimary)
+                        }
                     }
                 }
             }
@@ -92,13 +126,19 @@ internal fun ClientPicker(state: ClientPickerState, onAction: (CreateAction) -> 
 
 @Composable
 internal fun ClientRow(client: ClientOption) {
-    val colors = when (computeAvatarGradient(client.relationshipId)) {
-        AvatarGradient.Purple -> listOf(AppColors.Purple, AppColors.PurpleEnd)
-        AvatarGradient.RedOrange -> listOf(AppColors.GradientRedOrangeStart, AppColors.GradientRedOrangeEnd)
-        AvatarGradient.GreenBlue -> listOf(AppColors.Green, Color(0xFF4F8EF7))
-        AvatarGradient.PurplePink -> listOf(AppColors.PurpleEnd, Color(0xFFEC4899))
-    }
-    val initials = client.name.split(" ").take(2).mapNotNull { it.firstOrNull()?.uppercaseChar() }.joinToString("")
+    val colors =
+        when (computeAvatarGradient(client.relationshipId)) {
+            AvatarGradient.Purple -> listOf(AppColors.Purple, AppColors.PurpleEnd)
+            AvatarGradient.RedOrange -> listOf(AppColors.GradientRedOrangeStart, AppColors.GradientRedOrangeEnd)
+            AvatarGradient.GreenBlue -> listOf(AppColors.Green, Color(0xFF4F8EF7))
+            AvatarGradient.PurplePink -> listOf(AppColors.PurpleEnd, Color(0xFFEC4899))
+        }
+    val initials =
+        client.name
+            .split(" ")
+            .take(2)
+            .mapNotNull { it.firstOrNull()?.uppercaseChar() }
+            .joinToString("")
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(34.dp).background(Brush.horizontalGradient(colors), RoundedCornerShape(10.dp)),
@@ -113,7 +153,11 @@ internal fun ClientRow(client: ClientOption) {
 }
 
 @Composable
-internal fun DatePicker(date: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
+internal fun DatePicker(
+    date: LocalDate,
+    onDismiss: () -> Unit,
+    onPick: (LocalDate) -> Unit,
+) {
     var week by remember(date) { mutableStateOf(date.week()) }
     PickerDialog("Выберите дату", onDismiss) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -128,8 +172,11 @@ internal fun DatePicker(date: LocalDate, onDismiss: () -> Unit, onPick: (LocalDa
             items(week) { day ->
                 Text(
                     formatDate(day),
-                    Modifier.fillMaxWidth().background(if (day == date) AppColors.PurpleTabActive else Color.Transparent, fieldShape)
-                        .clickable(role = Role.Button) { onPick(day) }.padding(14.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .background(if (day == date) AppColors.PurpleTabActive else Color.Transparent, fieldShape)
+                        .clickable(role = Role.Button) { onPick(day) }
+                        .padding(14.dp),
                     color = AppColors.TextPrimary,
                 )
             }

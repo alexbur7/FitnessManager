@@ -64,9 +64,13 @@ internal fun ProgressScreenContent(
                 Text("Мой прогресс", color = AppColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text(
                     "Клиент",
-                    modifier = Modifier.background(AppColors.PurpleTabActive, RoundedCornerShape(9.dp))
-                        .padding(horizontal = 10.dp, vertical = 3.dp),
-                    color = AppColors.Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    modifier =
+                        Modifier
+                            .background(AppColors.PurpleTabActive, RoundedCornerShape(9.dp))
+                            .padding(horizontal = 10.dp, vertical = 3.dp),
+                    color = AppColors.Purple,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
                 )
                 Spacer(Modifier.height(8.dp))
             }
@@ -123,14 +127,22 @@ internal fun ProgressScreenContent(
 }
 
 @Composable
-private fun Summary(data: Progress, enabled: Boolean, onOpenChart: () -> Unit) {
+private fun Summary(
+    data: Progress,
+    enabled: Boolean,
+    onOpenChart: () -> Unit,
+) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Stat(
             "Текущий вес",
             kilograms(data.current),
-            modifier = Modifier.clickable(
-                enabled = enabled, onClickLabel = "Открыть график веса", role = Role.Button, onClick = onOpenChart,
-            ),
+            modifier =
+                Modifier.clickable(
+                    enabled = enabled,
+                    onClickLabel = "Открыть график веса",
+                    role = Role.Button,
+                    onClick = onOpenChart,
+                ),
             large = true,
         )
         val goal = data.goalTenths
@@ -152,8 +164,11 @@ private fun RowScope.Stat(
     large: Boolean = false,
 ) {
     Column(
-        Modifier.weight(1f).heightIn(min = if (large) 74.dp else 60.dp)
-            .card(if (large) 16 else 14).then(modifier)
+        Modifier
+            .weight(1f)
+            .heightIn(min = if (large) 74.dp else 60.dp)
+            .card(if (large) 16 else 14)
+            .then(modifier)
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = if (large) 12.dp else 8.dp, vertical = 9.dp),
     ) {
@@ -164,7 +179,11 @@ private fun RowScope.Stat(
 }
 
 @Composable
-private fun WeightEntry(state: ProgressViewState, onEdit: (String) -> Unit, onSave: () -> Unit) {
+private fun WeightEntry(
+    state: ProgressViewState,
+    onEdit: (String) -> Unit,
+    onSave: () -> Unit,
+) {
     val focus = LocalFocusManager.current
     val submit = {
         if (parseTenths(state.input) != null) focus.clearFocus()
@@ -178,10 +197,13 @@ private fun WeightEntry(state: ProgressViewState, onEdit: (String) -> Unit, onSa
             value = state.input,
             onValueChange = onEdit,
             enabled = !state.saving,
-            modifier = Modifier.weight(1f).heightIn(min = 52.dp)
-                .background(AppColors.BgDayCell, shape)
-                .border(1.dp, if (state.invalid) AppColors.GradientRedOrangeStart else AppColors.Purple, shape)
-                .semantics { contentDescription = "Вес в килограммах" },
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 52.dp)
+                    .background(AppColors.BgDayCell, shape)
+                    .border(1.dp, if (state.invalid) AppColors.GradientRedOrangeStart else AppColors.Purple, shape)
+                    .semantics { contentDescription = "Вес в килограммах" },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
@@ -192,7 +214,9 @@ private fun WeightEntry(state: ProgressViewState, onEdit: (String) -> Unit, onSa
                     if (state.input.isEmpty()) {
                         Text(
                             state.progress?.current?.let { formatWeight(it) } ?: "0.0",
-                            color = AppColors.TextSecondary, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                            color = AppColors.TextSecondary,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
                         )
                     }
                     field()
@@ -200,13 +224,19 @@ private fun WeightEntry(state: ProgressViewState, onEdit: (String) -> Unit, onSa
             },
         )
         Box(
-            Modifier.size(52.dp).clip(shape).clickable(enabled = !state.saving && !state.loading, role = Role.Button, onClick = submit)
+            Modifier
+                .size(52.dp)
+                .clip(shape)
+                .clickable(enabled = !state.saving && !state.loading, role = Role.Button, onClick = submit)
                 .semantics { contentDescription = "Сохранить вес за сегодня" },
             contentAlignment = Alignment.Center,
         ) {
             Image(painterResource(Res.drawable.progress_add), contentDescription = null, modifier = Modifier.fillMaxSize())
-            if (state.saving) CircularProgressIndicator(Modifier.size(22.dp), color = AppColors.TextPrimary)
-            else Text("+", fontSize = 22.sp, color = AppColors.TextPrimary, fontWeight = FontWeight.Bold)
+            if (state.saving) {
+                CircularProgressIndicator(Modifier.size(22.dp), color = AppColors.TextPrimary)
+            } else {
+                Text("+", fontSize = 22.sp, color = AppColors.TextPrimary, fontWeight = FontWeight.Bold)
+            }
         }
     }
     if (state.invalid) {
@@ -215,7 +245,12 @@ private fun WeightEntry(state: ProgressViewState, onEdit: (String) -> Unit, onSa
 }
 
 @Composable
-private fun HistoryRow(label: String, weight: Int, first: Boolean, last: Boolean) {
+private fun HistoryRow(
+    label: String,
+    weight: Int,
+    first: Boolean,
+    last: Boolean,
+) {
     val top = if (first) 16.dp else 0.dp
     val bottom = if (last) 16.dp else 0.dp
     val shape = RoundedCornerShape(top, top, bottom, bottom)

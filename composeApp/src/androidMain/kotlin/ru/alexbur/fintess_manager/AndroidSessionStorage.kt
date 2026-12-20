@@ -8,14 +8,19 @@ import ru.alexbur.fintess_manager.common_presentation.mediators.SessionStorage
 import java.io.File
 import java.io.FileNotFoundException
 
-internal class AndroidSessionStorage(context: Context) : SessionStorage {
+internal class AndroidSessionStorage(
+    context: Context,
+) : SessionStorage {
     private val file = AtomicFile(File(context.noBackupFilesDir, "fitness-sessions.json"))
 
     @Synchronized
     override fun read(scope: String): String? = readSessions()[scope]
 
     @Synchronized
-    override fun write(scope: String, value: String) {
+    override fun write(
+        scope: String,
+        value: String,
+    ) {
         val bytes = Json.encodeToString(readSessions() + (scope to value)).encodeToByteArray()
         val stream = file.startWrite()
         try {
@@ -27,9 +32,10 @@ internal class AndroidSessionStorage(context: Context) : SessionStorage {
         }
     }
 
-    private fun readSessions(): Map<String, String> = try {
-        Json.decodeFromString(file.readFully().decodeToString())
-    } catch (_: FileNotFoundException) {
-        emptyMap()
-    }
+    private fun readSessions(): Map<String, String> =
+        try {
+            Json.decodeFromString(file.readFully().decodeToString())
+        } catch (_: FileNotFoundException) {
+            emptyMap()
+        }
 }

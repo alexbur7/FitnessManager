@@ -1,6 +1,6 @@
 ## POST /login/get-otp
 
-Запрашивает одноразовый код для входа по номеру телефона.
+Отправляет одноразовый код на нормализованный адрес электронной почты (без крайних пробелов, в нижнем регистре). Тело успешного ответа одинаково для новых и существующих пользователей.
 
 **Запрос**
 
@@ -8,7 +8,7 @@
 POST /login/get-otp
 Content-Type: application/json
 
-{"phone_number": "79001234567"}
+{"email": "name@example.com"}
 ```
 
 **Ответ**
@@ -16,14 +16,16 @@ Content-Type: application/json
 ```json
 {
   "data": {
-    "user_id": 42
+    "challenge_id": "48dfeef0-a7db-41d5-9e9c-bd4b7f5c8b04",
+    "expires_in": 300,
+    "resend_after": 60
   }
 }
 ```
 
 ## POST /login/send-otp
 
-Проверяет шестизначный код и возвращает токены доступа и обновления.
+Проверяет код из шести ASCII-цифр (включая начальный ноль) для указанного UUID v4 и возвращает токены доступа и обновления. Код одноразовый. Успешная повторная отправка заменяет прежний код.
 
 **Запрос**
 
@@ -32,8 +34,8 @@ POST /login/send-otp
 Content-Type: application/json
 
 {
-  "user_id": 42,
-  "otp": "123456"
+  "challenge_id": "48dfeef0-a7db-41d5-9e9c-bd4b7f5c8b04",
+  "otp": "012345"
 }
 ```
 
@@ -48,9 +50,23 @@ Content-Type: application/json
 }
 ```
 
+## Ошибки входа
+
+Оба метода используют оболочку `{"error":{"code":"…","message":"…"}}`.
+
+| HTTP | code | Причина |
+| --- | --- | --- |
+| 400 | `ValidationError` | Недопустимое тело запроса |
+| 400 | `INVALID_OTP` | Неверный код |
+| 400 | `OTP_EXPIRED` | Запрос истёк, заменён, уже использован или неизвестен |
+| 429 | `OTP_RATE_LIMIT` | Лимит отправок или попыток подтверждения |
+| 503 | `OTP_DELIVERY_FAILED` | Не удалось отправить письмо |
+
+Защищённые методы принимают заголовок `Authorization: Bearer <access_token>`. При недействительной сессии сервер возвращает HTTP 401.
+
 ## GET /me
 
-Возвращает профиль, доступные роли и настройки пользователя. До выбора роли `active_role` равен `null`.
+Возвращает профиль, доступные роли и настройки пользователя. У нового пользователя `birth_date` и `active_role` могут быть пропущены или равны `null`.
 
 **Запрос**
 
@@ -65,7 +81,7 @@ GET /me
   "data": {
     "id": "person-42",
     "full_name": "Петров Иван Сергеевич",
-    "phone": "+79001234567",
+    "email": "name@example.com",
     "birth_date": "1990-03-15",
     "roles": ["trainer", "client"],
     "active_role": null,
@@ -116,7 +132,7 @@ Content-Type: application/json
   "data": {
     "id": "person-42",
     "full_name": "Петров Иван Сергеевич",
-    "phone": "+79001234567",
+    "email": "name@example.com",
     "birth_date": "1990-03-15",
     "roles": ["trainer", "client"],
     "active_role": "trainer",

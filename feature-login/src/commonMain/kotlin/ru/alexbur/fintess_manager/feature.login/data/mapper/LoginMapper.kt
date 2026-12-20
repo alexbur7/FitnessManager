@@ -8,7 +8,9 @@ import ru.alexbur.fintess_manager.feature.login.domain.models.Login
 internal class LoginMapper {
 
     fun map(response: GetOtpResponse) = GetOtp(
-        userId = response.userId
+        challengeId = response.challengeId,
+        expiresIn = response.expiresIn,
+        resendAfter = response.resendAfter,
     )
 
     fun map(response: LoginResponse) = Login(

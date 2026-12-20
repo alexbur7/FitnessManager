@@ -1,3 +1,4 @@
 TEAM_ID=
 BUNDLE_ID=ru.alexbur.fintess_manager.FitnessManager
 APP_NAME=FitnessManager
+FITNESS_API_ENDPOINT=

@@ -11,8 +11,8 @@ import ru.alexbur.fintess_manager.core.utils.safeRunCatching
 internal data class Account(
     val id: String,
     val fullName: String,
-    val phone: String,
-    val birthday: LocalDate,
+    val email: String,
+    val birthday: LocalDate?,
     val roles: List<ActiveRole>,
     val activeRole: ActiveRole?,
     val notifications: Boolean,
@@ -21,7 +21,7 @@ internal data class Account(
 
 internal sealed interface AccountChange {
     data class SelectRole(val role: ActiveRole) : AccountChange
-    data class PersonalData(val fullName: String, val birthday: LocalDate) : AccountChange
+    data class PersonalData(val fullName: String, val birthday: LocalDate?) : AccountChange
     data class Notifications(val enabled: Boolean) : AccountChange
 }
 

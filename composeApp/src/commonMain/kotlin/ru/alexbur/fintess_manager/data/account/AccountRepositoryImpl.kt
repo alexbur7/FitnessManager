@@ -17,13 +17,13 @@ internal class AccountMapper {
         val available = dto.roles.map(::role).distinct()
         val active = dto.activeRole?.let(::role)
         require(available.isNotEmpty() && (active == null || active in available)) { "Роль недоступна" }
-        return Account(dto.id, dto.fullName.trim(), dto.phone, LocalDate.parse(dto.birthDate),
+        return Account(dto.id, dto.fullName.trim(), dto.email, dto.birthDate?.let(LocalDate::parse),
             available, active, dto.notifications, TimeZone.of(dto.timeZone))
     }
 
     fun patch(change: AccountChange) = when (change) {
         is AccountChange.SelectRole -> AccountPatch(role = change.role.name.lowercase())
-        is AccountChange.PersonalData -> AccountPatch(fullName = change.fullName, birthDate = change.birthday.toString())
+        is AccountChange.PersonalData -> AccountPatch(fullName = change.fullName, birthDate = change.birthday?.toString())
         is AccountChange.Notifications -> AccountPatch(notifications = change.enabled)
     }
 }

@@ -1,6 +1,8 @@
 package ru.alexbur.fintess_manager.common_presentation.mediators
 
 interface PreferenceMediator {
-    var accessToken: String
-    var refreshToken: String
+    val installationId: String
+    val accessToken: String
+    val refreshToken: String
+    fun saveTokens(accessToken: String, refreshToken: String)
 }

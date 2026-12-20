@@ -98,6 +98,7 @@ android {
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1
         versionName = "1.0"
+        resValue("string", "fitness_api_endpoint", providers.gradleProperty("fitnessApiEndpoint").orElse("").get())
     }
     packaging {
         resources {

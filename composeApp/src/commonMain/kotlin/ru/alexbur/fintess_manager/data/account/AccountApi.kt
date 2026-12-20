@@ -14,10 +14,10 @@ import kotlinx.serialization.Serializable
 internal data class AccountResponse(
     val id: String,
     @SerialName("full_name") val fullName: String,
-    val phone: String,
-    @SerialName("birth_date") val birthDate: String,
+    val email: String,
+    @SerialName("birth_date") val birthDate: String? = null,
     val roles: List<String>,
-    @SerialName("active_role") val activeRole: String?,
+    @SerialName("active_role") val activeRole: String? = null,
     @SerialName("notifications_enabled") val notifications: Boolean,
     @SerialName("time_zone") val timeZone: String,
 )

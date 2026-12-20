@@ -16,17 +16,16 @@ internal class LoginRepositoryImpl(
     private val preferenceMediator: PreferenceMediator,
 ) : LoginRepository {
 
-    override suspend fun getOtp(phoneNumber: String): GetOtp = withContext(dispatcherProvider.io()) {
-        mapper.map(api.getOtp(phoneNumber))
+    override suspend fun getOtp(email: String): GetOtp = withContext(dispatcherProvider.io()) {
+        mapper.map(api.getOtp(email))
     }
 
     override suspend fun login(
-        userId: Long,
+        challengeId: String,
         otp: String
     ): Login = withContext(dispatcherProvider.io()) {
-        mapper.map(api.login(userId, otp)).also {
-            preferenceMediator.accessToken = it.accessToken
-            preferenceMediator.refreshToken = it.refreshToken
+        mapper.map(api.login(challengeId, otp)).also {
+            preferenceMediator.saveTokens(it.accessToken, it.refreshToken)
         }
     }
 }

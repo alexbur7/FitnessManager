@@ -55,10 +55,10 @@ internal fun initialProgress(date: LocalDate) = Progress(750, 47, listOf(
 @Serializable
 internal data class LocalProfile(
     val fullName: String,
-    val birthday: LocalDate = LocalDate(1990, 3, 15),
+    val birthday: LocalDate? = LocalDate(1990, 3, 15),
     val notifications: Boolean = true,
 ) {
-    val displayName: String get() = fullName.split(" ").let { "${it[1]} ${it[0]}" }
+    val displayName: String get() = fullName.split(" ").take(2).reversed().joinToString(" ")
 }
 
 @Serializable
@@ -72,6 +72,9 @@ internal data class Snapshot(
     val invitation: Invitation,
     val progress: Progress? = null,
     val receipts: Map<String, Receipt> = emptyMap(),
+    val email: String? = null,
+    val accessToken: String? = null,
+    val refreshToken: String? = null,
 )
 
 private const val DEMO_TRAINER = "Иван Петров"

@@ -56,7 +56,7 @@ internal fun ProfileScreenContent(
                 Spacer(Modifier.width(16.dp))
                 Column {
                     Text(state.name, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = AppColors.TextPrimary)
-                    Text(state.phone, fontSize = 13.sp, color = AppColors.TextSecondary)
+                    Text(state.email, fontSize = 13.sp, color = AppColors.TextSecondary)
                     Spacer(Modifier.height(4.dp))
                     Text(if (trainer) "Тренер" else "Клиент",
                         modifier = Modifier.background(AppColors.PurpleTabActive, RoundedCornerShape(10.dp))
@@ -80,8 +80,10 @@ internal fun ProfileScreenContent(
                 Column(Modifier.fillMaxWidth().clickable(enabled = !state.saving, role = Role.Button, onClickLabel = "Изменить личные данные") {
                     onEdit(true)
                 }.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ProfileValue("ФИО", state.fullName)
-                    with(state.birthday) { ProfileValue("ДАТА РОЖДЕНИЯ", "$dayOfMonth ${months[monthNumber - 1]} $year") }
+                    ProfileValue("ФИО", state.fullName.ifBlank { "Не указано" })
+                    ProfileValue("ДАТА РОЖДЕНИЯ", state.birthday?.run {
+                        "$dayOfMonth ${months[monthNumber - 1]} $year"
+                    } ?: "Не указана")
                 }
             }
             ProfileSection("НАСТРОЙКИ") {
@@ -127,7 +129,7 @@ private fun ProfileValue(label: String, value: String) {
 @Composable
 private fun EditProfile(state: ProfileState, onSave: (String, String) -> Unit, close: () -> Unit) {
     var name by rememberSaveable { mutableStateOf(state.fullName) }
-    var birthday by rememberSaveable { mutableStateOf(state.birthday.toString().split("-").reversed().joinToString(".")) }
+    var birthday by rememberSaveable { mutableStateOf(state.birthday?.toString()?.split("-")?.reversed()?.joinToString(".").orEmpty()) }
     MaterialTheme(colors = darkColors(primary = AppColors.PurpleEnd, surface = AppColors.BgCard)) {
         AlertDialog(onDismissRequest = close, title = { Text("Личные данные") },
             text = {

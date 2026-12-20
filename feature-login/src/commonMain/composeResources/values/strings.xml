@@ -1,0 +1,18 @@
+<resources>
+    <string name="login_title">Вход</string>
+    <string name="login_email">Электронная почта</string>
+    <string name="login_get_code">Получить код</string>
+    <string name="login_return_to_code">Вернуться к коду</string>
+    <string name="login_code_sent">Код отправлен на %1$s</string>
+    <string name="login_code">Шестизначный код из письма</string>
+    <string name="login_confirm">Войти</string>
+    <string name="login_resend">Отправить код повторно</string>
+    <string name="login_resend_countdown">Повторная отправка через %1$d с</string>
+    <string name="login_change_email">Изменить адрес</string>
+    <string name="login_invalid_input">Проверьте адрес электронной почты или код.</string>
+    <string name="login_invalid_code">Неверный код. Проверьте письмо и попробуйте снова.</string>
+    <string name="login_expired">Срок действия кода истёк. Запросите новый.</string>
+    <string name="login_rate_limited">Слишком много попыток. Подождите и запросите новый код.</string>
+    <string name="login_delivery_failed">Не удалось отправить письмо. Попробуйте ещё раз.</string>
+    <string name="login_connection_error">Не удалось связаться с сервером. Попробуйте ещё раз.</string>
+</resources>

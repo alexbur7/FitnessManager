@@ -1,24 +1,55 @@
 package ru.alexbur.fintess_manager.common_presentation.mediators
 
 import com.russhwolf.settings.Settings
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlin.concurrent.Volatile
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 
-internal class PreferenceMediatorImpl() : PreferenceMediator {
+internal class PreferenceMediatorImpl(
+    private val scope: String,
+    openStorage: () -> SessionStorage?,
+    legacySettings: () -> Settings = { Settings() },
+) : PreferenceMediator {
 
-    private val settings: Settings by lazy { Settings() }
+    private val storage = runCatching {
+        discardLegacySession(legacySettings())
+        openStorage()
+    }.getOrNull()
 
-    override var accessToken: String
-        get() = settings.getString(ACCESS_TOKEN_KEY, "")
-        set(value) {
-            settings.putString(ACCESS_TOKEN_KEY, value)
-        }
-    override var refreshToken: String
-        get() = settings.getString(REFRESH_TOKEN_KEY, "")
-        set(value) {
-            settings.putString(REFRESH_TOKEN_KEY, value)
-        }
+    @Volatile
+    private var session = runCatching {
+        storage?.read(scope)?.let { Json.decodeFromString<StoredSession>(it) }
+    }.getOrNull() ?: newSession()
 
-    private companion object {
-        const val ACCESS_TOKEN_KEY = "access_token_key"
-        const val REFRESH_TOKEN_KEY = "refresh_token_key"
+    override val installationId: String get() = session.installationId
+
+    override val accessToken: String get() = session.accessToken
+    override val refreshToken: String get() = session.refreshToken
+
+    override fun saveTokens(accessToken: String, refreshToken: String) {
+        val updated = session.copy(accessToken = accessToken, refreshToken = refreshToken)
+        session = updated
+        runCatching { storage?.write(scope, Json.encodeToString(updated)) }
+    }
+
+    @OptIn(ExperimentalUuidApi::class)
+    private fun newSession() = StoredSession(Uuid.random().toString()).also {
+        runCatching { storage?.write(scope, Json.encodeToString(it)) }
+    }
+
+    private fun discardLegacySession(settings: Settings) {
+        settings.keys.filter {
+            it.startsWith("installation_id_") || it.startsWith("access_token_") || it.startsWith("refresh_token_")
+        }.forEach(settings::remove)
     }
 }
+
+@Serializable
+private data class StoredSession(
+    val installationId: String,
+    val accessToken: String = "",
+    val refreshToken: String = "",
+)

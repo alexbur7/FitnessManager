@@ -15,22 +15,22 @@ internal class LoginApi(
     private val client: HttpClient,
 ) {
 
-    suspend fun getOtp(phoneNumber: String): GetOtpResponse {
+    suspend fun getOtp(email: String): GetOtpResponse {
         return client.post("login/get-otp") {
             contentType(ContentType.Application.Json)
             setBody(
                 GetOtpRequest(
-                    phoneNumber = phoneNumber
+                    email = email
                 )
             )
         }.body()
     }
 
-    suspend fun login(userId: Long, otp: String): LoginResponse {
+    suspend fun login(challengeId: String, otp: String): LoginResponse {
         return client.post("login/send-otp") {
             contentType(ContentType.Application.Json)
             setBody(
-                LoginRequest(userId = userId, otp = otp)
+                LoginRequest(challengeId = challengeId, otp = otp)
             )
         }.body()
     }

@@ -2,7 +2,7 @@ package ru.alexbur.fintess_manager.feature.login.di
 
 import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.factoryOf
-import org.koin.core.module.dsl.singleOf
+import org.koin.core.qualifier.named
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 import ru.alexbur.fintess_manager.feature.login.data.api.LoginApi
@@ -13,10 +13,8 @@ import ru.alexbur.fintess_manager.feature.login.domain.repository.LoginRepositor
 import ru.alexbur.fintess_manager.feature.login.presentation.LoginViewModel
 
 val loginModule = module {
-    viewModel { parameters ->
-        LoginViewModel(parameters.get(), get(), get())
-    }
-    singleOf(::LoginApi)
+    viewModel { LoginViewModel(get()) }
+    single { LoginApi(get(named("fitness"))) }
     factoryOf(::LoginMapper)
     factoryOf(::LoginInteractor)
     factoryOf(::LoginRepositoryImpl) { bind<LoginRepository>() }

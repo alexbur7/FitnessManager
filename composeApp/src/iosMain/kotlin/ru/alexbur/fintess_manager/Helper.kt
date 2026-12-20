@@ -1,7 +1,8 @@
 package ru.alexbur.fintess_manager
 
-import ru.alexbur.fintess_manager.di.initKoin
+import platform.Foundation.NSBundle
+import ru.alexbur.fintess_manager.di.initKoinForEndpoint
 
 fun iosInitKoin() {
-    initKoin()
+    initKoinForEndpoint(NSBundle.mainBundle.objectForInfoDictionaryKey("FitnessApiEndpoint") as? String)
 }

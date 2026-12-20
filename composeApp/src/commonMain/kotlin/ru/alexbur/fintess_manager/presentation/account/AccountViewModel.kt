@@ -52,17 +52,17 @@ internal class RoleViewModel(
 internal data class ProfileState(
     val role: ActiveRole,
     val fullName: String,
-    val birthday: LocalDate,
+    val birthday: LocalDate?,
     val notifications: Boolean,
-    val phone: String,
+    val email: String,
     val canChangeRole: Boolean,
     val editing: Boolean = false,
     val saving: Boolean = false,
     val error: String? = null,
 ) {
     private val parts = fullName.split(Regex("""\s+""")).filter(String::isNotBlank).take(2).reversed()
-    val name = parts.joinToString(" ")
-    val initials = parts.joinToString("") { it.take(1) }.uppercase()
+    val name = parts.joinToString(" ").ifBlank { "Профиль" }
+    val initials = parts.joinToString("") { it.take(1) }.ifBlank { email.take(1) }.uppercase()
 }
 
 internal fun parseBirthday(text: String, now: LocalDate): LocalDate? {
@@ -77,7 +77,7 @@ internal class ProfileViewModel(
     private val errors: FitnessManagerErrorHandler,
 ) : ViewModel() {
     private fun Account.toState() = ProfileState(
-        requireNotNull(activeRole), fullName, birthday, notifications, phone, roles.size > 1,
+        requireNotNull(activeRole), fullName, birthday, notifications, email, roles.size > 1,
     )
     private val state = MutableStateFlow(interactor.account.toState())
     val viewState = state.asStateFlow()
@@ -109,11 +109,11 @@ internal class ProfileViewModel(
     fun save(name: String, birthday: String) {
         if (state.value.saving) return
         val normalized = name.trim().replace(Regex("""\s+"""), " ")
-        val date = parseBirthday(birthday, Clock.System.todayIn(interactor.account.timeZone))
+        val date = parseBirthday(birthday.trim(), Clock.System.todayIn(interactor.account.timeZone))
         when {
             ' ' !in normalized || normalized.length > 100 ->
                 state.value = state.value.copy(error = "Укажите фамилию и имя")
-            date == null -> state.value = state.value.copy(error = "Введите дату в формате ДД.ММ.ГГГГ")
+            birthday.isNotBlank() && date == null -> state.value = state.value.copy(error = "Введите дату в формате ДД.ММ.ГГГГ")
             else -> update(AccountChange.PersonalData(normalized, date))
         }
     }

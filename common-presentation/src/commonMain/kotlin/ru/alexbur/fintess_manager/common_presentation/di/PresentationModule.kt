@@ -8,7 +8,7 @@ import ru.alexbur.fintess_manager.common_presentation.error_handler.FitnessManag
 import ru.alexbur.fintess_manager.common_presentation.mediators.PreferenceMediator
 import ru.alexbur.fintess_manager.common_presentation.mediators.PreferenceMediatorImpl
 
-val presentationModule = module {
+fun presentationModule(tokenScope: String = "mock") = module {
     singleOf(::FitnessManagerErrorHandlerImpl) { bind<FitnessManagerErrorHandler>() }
-    singleOf(::PreferenceMediatorImpl) { bind<PreferenceMediator>() }
+    single<PreferenceMediator> { PreferenceMediatorImpl(tokenScope) }
 }

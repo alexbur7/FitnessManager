@@ -13,8 +13,8 @@ class AppComposeScreenFactory(
     private val builder: NavGraphBuilder,
 ) {
 
-    fun create(navigator: Navigator) = with(builder) {
-        create<LoginRoute>(navigator, LoginScreenFactory(MainRoute))
+    fun create(navigator: Navigator, onSignedIn: () -> Unit) = with(builder) {
+        create<LoginRoute>(navigator, LoginScreenFactory(onSignedIn))
         create<RoleRoute>(navigator, RoleScreenFactory())
         create<MainRoute>(navigator, MainScreenFactory())
     }

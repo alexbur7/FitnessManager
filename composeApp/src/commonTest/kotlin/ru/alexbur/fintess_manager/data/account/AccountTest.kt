@@ -1,16 +1,25 @@
 package ru.alexbur.fintess_manager.data.account
 
 import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.*
 import kotlinx.datetime.LocalDate
-import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import org.koin.core.qualifier.named
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import ru.alexbur.fintess_manager.common_presentation.di.presentationModule
+import ru.alexbur.fintess_manager.common_presentation.mediators.PreferenceMediator
 import ru.alexbur.fintess_manager.common_presentation.mvi.Navigation
 import ru.alexbur.fintess_manager.common_presentation.session.ActiveRole
 import ru.alexbur.fintess_manager.common_presentation.session.RoleProvider
@@ -18,9 +27,10 @@ import ru.alexbur.fintess_manager.core.di.baseModule
 import ru.alexbur.fintess_manager.di.FitnessApiMode
 import ru.alexbur.fintess_manager.di.appModule
 import ru.alexbur.fintess_manager.di.fitnessTransport
+import ru.alexbur.fintess_manager.di.requireHttpsEndpoint
+import ru.alexbur.fintess_manager.feature.login.presentation.navigation.LoginRoute
 import ru.alexbur.fintess_manager.domain.account.AccountChange
 import ru.alexbur.fintess_manager.domain.account.AccountInteractor
-import ru.alexbur.fintess_manager.mock_api.mockApiClient
 import ru.alexbur.fintess_manager.network.di.apiModule
 import ru.alexbur.fintess_manager.network.domain.ErrorModel
 import ru.alexbur.fintess_manager.presentation.account.*
@@ -36,13 +46,29 @@ class AccountTest {
     fun startupRoleAndProfileUseTheSameApiAndPublishOnlyConfirmedChanges() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val app = koinApplication {
-            modules(apiModule, baseModule, presentationModule, appModule, module {
-                single<HttpClient>(named("fitness")) { mockApiClient(get<Json>(), persistent = false) }
-            })
+            modules(apiModule, baseModule, presentationModule(), appModule,
+                fitnessTransport(FitnessApiMode.Mock, null, persistentMock = false),
+                module { single<PreferenceMediator> { TestPreferences() } },
+            )
         }
         try {
             val koin = app.koin
-            val startup = koin.get<AppViewModel>().startup
+            val model = koin.get<AppViewModel>()
+            val startup = model.startup
+            assertEquals(StartupState.Ready(LoginRoute), startup.value)
+            val preferences = koin.get<PreferenceMediator>()
+            val http = koin.get<HttpClient>(named("fitness"))
+            val challenge = http.post("login/get-otp") {
+                contentType(ContentType.Application.Json)
+                setBody(buildJsonObject { put("email", "new@example.com") })
+            }.body<JsonObject>().getValue("challenge_id").jsonPrimitive.content
+            val auth = http.post("login/send-otp") {
+                contentType(ContentType.Application.Json)
+                setBody(buildJsonObject { put("challenge_id", challenge); put("otp", "012345") })
+            }.body<JsonObject>()
+            preferences.accessToken = auth.getValue("access_token").jsonPrimitive.content
+            preferences.refreshToken = auth.getValue("refresh_token").jsonPrimitive.content
+            model.signedIn()
             assertEquals(StartupState.Ready(RoleRoute), startup.first { it != StartupState.Loading })
             val role = koin.get<RoleProvider>().role
             val selection = koin.get<RoleViewModel>()
@@ -55,6 +81,8 @@ class AccountTest {
             assertEquals(ActiveRole.Client, role.value)
             val interactor = koin.get<AccountInteractor>()
             val before = interactor.account
+            assertNull(before.birthday)
+            assertEquals("new@example.com", before.email)
             val change = AccountChange.PersonalData("Некорректно", before.birthday)
             assertIs<ErrorModel>(interactor.update(change).exceptionOrNull())
             assertEquals(before, interactor.account)
@@ -72,10 +100,21 @@ class AccountTest {
             val actual = interactor.load().getOrThrow()
             assertEquals("Орлов Юрий", actual.fullName)
             assertEquals(LocalDate(2000, 2, 29), actual.birthday)
-            assertEquals(before.phone, actual.phone)
+            assertEquals(before.email, actual.email)
             assertFalse(actual.notifications)
+            val refreshToken = preferences.refreshToken
+            preferences.accessToken = "expired"
             assertEquals(StartupState.Ready(MainRoute),
                 koin.get<AppViewModel>().startup.first { it != StartupState.Loading })
+            assertNotEquals("expired", preferences.accessToken)
+            assertEquals(refreshToken, preferences.refreshToken)
+
+            preferences.accessToken = "expired-again"
+            preferences.refreshToken = "invalid"
+            assertEquals(StartupState.Ready(LoginRoute),
+                koin.get<AppViewModel>().startup.first { it != StartupState.Loading })
+            assertEquals("", preferences.accessToken)
+            assertEquals("", preferences.refreshToken)
         } finally {
             app.koin.get<HttpClient>(named("fitness")).close()
             app.close()
@@ -84,18 +123,12 @@ class AccountTest {
     }
 
     @Test
-    fun serverModeResolvesTheUnqualifiedNetworkClient() {
-        val app = koinApplication {
-            modules(fitnessTransport(FitnessApiMode.Server), module {
-                single<HttpClient> { mockApiClient(Json, persistent = false) }
-            })
-        }
-        try {
-            assertSame(app.koin.get<HttpClient>(), app.koin.get<HttpClient>(named("fitness")))
-        } finally {
-            app.koin.get<HttpClient>().close()
-            app.close()
-        }
+    fun serverRequiresAnExplicitHttpsEndpoint() {
+        assertEquals("https://fitness.example.com/api/", requireHttpsEndpoint("https://fitness.example.com/api"))
+        assertFailsWith<IllegalArgumentException> { requireHttpsEndpoint(null) }
+        assertFailsWith<IllegalArgumentException> { requireHttpsEndpoint("http://fitness.example.com/") }
+        assertFailsWith<IllegalArgumentException> { requireHttpsEndpoint("https://user@fitness.example.com/") }
+        assertFailsWith<IllegalArgumentException> { requireHttpsEndpoint("https://fitness.example.com/?key=value") }
     }
 
     @Test
@@ -109,4 +142,10 @@ class AccountTest {
         assertEquals(listOf("Расписание", "Клиенты", "Тренировки", "Профиль"),
             BottomNavTab.forRole(ActiveRole.Trainer).map { it.label })
     }
+}
+
+
+private class TestPreferences : PreferenceMediator {
+    override var accessToken = ""
+    override var refreshToken = ""
 }

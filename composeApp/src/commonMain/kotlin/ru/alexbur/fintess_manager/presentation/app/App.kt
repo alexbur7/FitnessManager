@@ -57,11 +57,11 @@ internal fun App(
                             Text("Не удалось загрузить профиль", color = AppColors.TextPrimary)
                             Button(onClick = viewModel::retry) { Text("Повторить") }
                         }
-                        is StartupState.Ready -> {
+                        is StartupState.Ready -> key(state.start) {
                             val navController = rememberNavController()
                             val navigator = rememberNavigator(navController)
                             NavHost(navController, startDestination = state.start) {
-                                AppComposeScreenFactory(this).create(navigator)
+                                AppComposeScreenFactory(this).create(navigator, viewModel::signedIn)
                             }
                         }
                     }

@@ -24,6 +24,7 @@ import kotlin.uuid.Uuid
 
 internal sealed interface InvitationState {
     data object Hidden : InvitationState
+
     data class Invite(
         val code: String? = null,
         val validity: String = "",
@@ -58,7 +59,10 @@ internal class InvitationViewModel(
     private var creationKey: String? = null
     private var pendingConnection: PendingConnection? = null
 
-    private data class PendingConnection(val code: String, val key: String)
+    private data class PendingConnection(
+        val code: String,
+        val key: String,
+    )
 
     fun close() {
         request?.cancel()
@@ -68,13 +72,15 @@ internal class InvitationViewModel(
     fun showInvite() {
         request?.cancel()
         state.value = InvitationState.Invite(loading = true)
-        request = viewModelScope.launch {
-            val result = interactor.current()
-            ensureActive()
-            result.onSuccess { invitation ->
-                state.value = invitation?.toState() ?: InvitationState.Invite()
-            }.onFailure { state.value = InvitationState.Invite(error = message(it)) }
-        }
+        request =
+            viewModelScope.launch {
+                val result = interactor.current()
+                ensureActive()
+                result
+                    .onSuccess { invitation ->
+                        state.value = invitation?.toState() ?: InvitationState.Invite()
+                    }.onFailure { state.value = InvitationState.Invite(error = message(it)) }
+            }
     }
 
     fun renew() {
@@ -82,16 +88,18 @@ internal class InvitationViewModel(
         if (current.loading) return
         val key = creationKey ?: newKey().also { creationKey = it }
         state.value = current.copy(loading = true, error = null)
-        request = viewModelScope.launch {
-            val result = interactor.renew(key)
-            ensureActive()
-            result.onSuccess {
-                creationKey = null
-                state.value = it.toState()
-            }.onFailure {
-                state.value = current.copy(error = message(it))
+        request =
+            viewModelScope.launch {
+                val result = interactor.renew(key)
+                ensureActive()
+                result
+                    .onSuccess {
+                        creationKey = null
+                        state.value = it.toState()
+                    }.onFailure {
+                        state.value = current.copy(error = message(it))
+                    }
             }
-        }
     }
 
     fun retryInvite() {
@@ -114,46 +122,53 @@ internal class InvitationViewModel(
             return
         }
         state.value = next.copy(searching = true)
-        request = viewModelScope.launch {
-            val result = interactor.find(code)
-            ensureActive()
-            result.onSuccess { trainer ->
-                val experience = countText(trainer.experienceYears, "год", "года", "лет")
-                state.value = next.copy(
-                    trainer = trainer.name,
-                    description = "${trainer.specialty} — $experience",
-                )
-            }.onFailure { state.value = next.copy(error = message(it)) }
-        }
+        request =
+            viewModelScope.launch {
+                val result = interactor.find(code)
+                ensureActive()
+                result
+                    .onSuccess { trainer ->
+                        val experience = countText(trainer.experienceYears, "год", "года", "лет")
+                        state.value =
+                            next.copy(
+                                trainer = trainer.name,
+                                description = "${trainer.specialty} — $experience",
+                            )
+                    }.onFailure { state.value = next.copy(error = message(it)) }
+            }
     }
 
     fun confirm() {
         val current = state.value as? InvitationState.Connect ?: return
         if (current.trainer == null || current.confirming) return
         val code = current.input
-        val pending = pendingConnection?.takeIf { it.code == code }
-            ?: PendingConnection(code, newKey()).also { pendingConnection = it }
+        val pending =
+            pendingConnection?.takeIf { it.code == code }
+                ?: PendingConnection(code, newKey()).also { pendingConnection = it }
         state.value = current.copy(confirming = true, error = null)
-        request = viewModelScope.launch {
-            val result = interactor.connect(code, pending.key)
-            ensureActive()
-            result.onSuccess {
-                pendingConnection = null
-                state.value = InvitationState.Hidden
-                events.trySend(Connected)
-            }.onFailure {
-                state.value = current.copy(error = message(it))
+        request =
+            viewModelScope.launch {
+                val result = interactor.connect(code, pending.key)
+                ensureActive()
+                result
+                    .onSuccess {
+                        pendingConnection = null
+                        state.value = InvitationState.Hidden
+                        events.trySend(Connected)
+                    }.onFailure {
+                        state.value = current.copy(error = message(it))
+                    }
             }
-        }
     }
 
     private fun Invitation.toState(): InvitationState.Invite {
         val days = Clock.System.todayIn(timeZone).daysUntil(expiresOn)
-        val validity = when {
-            days < 0 -> "Срок действия истёк"
-            days == 0 -> "Действителен до конца дня"
-            else -> "Действителен " + countText(days + 1, "день", "дня", "дней")
-        }
+        val validity =
+            when {
+                days < 0 -> "Срок действия истёк"
+                days == 0 -> "Действителен до конца дня"
+                else -> "Действителен " + countText(days + 1, "день", "дня", "дней")
+            }
         return InvitationState.Invite(code, validity, days < 0)
     }
 

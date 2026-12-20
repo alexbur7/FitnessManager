@@ -48,12 +48,11 @@ internal fun CalendarScreen(
 data object CalendarRoute : Route
 
 class CalendarScreenFactory : ScreenFactory<CalendarRoute> {
-
     @NonRestartableComposable
     @Composable
     override fun create(
         navigator: Navigator,
-        route: CalendarRoute
+        route: CalendarRoute,
     ) {
         CalendarScreen(navigator)
     }

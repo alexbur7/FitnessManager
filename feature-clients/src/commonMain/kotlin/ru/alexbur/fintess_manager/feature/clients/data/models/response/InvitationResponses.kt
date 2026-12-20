@@ -4,7 +4,9 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
-internal data class InvitationResponse(val invitation: InvitationCodeResponse?)
+internal data class InvitationResponse(
+    val invitation: InvitationCodeResponse?,
+)
 
 @Serializable
 internal data class InvitationCodeResponse(
@@ -21,4 +23,6 @@ internal data class TrainerPreviewResponse(
 )
 
 @Serializable
-internal data class ConnectionResponse(@SerialName("relationships_id") val relationshipId: String)
+internal data class ConnectionResponse(
+    @SerialName("relationships_id") val relationshipId: String,
+)

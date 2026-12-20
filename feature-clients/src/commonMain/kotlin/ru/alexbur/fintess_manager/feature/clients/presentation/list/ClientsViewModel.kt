@@ -12,14 +12,14 @@ internal class ClientsViewModel(
     interactor: ClientsInteractor,
     errorHandler: FitnessManagerErrorHandler,
 ) : DirectoryViewModel(
-    errorHandler = errorHandler,
-    detailRoute = ::ClientTrainingsRoute,
-    fetch = { limit, offset, query ->
-        interactor.getClients(limit, offset, query).map { page ->
-            DirectoryPage(page.clients.map { it.toClientItem() }, page.total)
-        }
-    },
-)
+        errorHandler = errorHandler,
+        detailRoute = ::ClientTrainingsRoute,
+        fetch = { limit, offset, query ->
+            interactor.getClients(limit, offset, query).map { page ->
+                DirectoryPage(page.clients.map { it.toClientItem() }, page.total)
+            }
+        },
+    )
 
 private fun Client.toClientItem(): ClientItem {
     val count = workoutCount(remainingWorkouts)

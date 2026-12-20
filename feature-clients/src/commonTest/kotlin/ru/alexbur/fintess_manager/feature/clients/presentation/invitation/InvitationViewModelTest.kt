@@ -35,12 +35,13 @@ import kotlin.uuid.Uuid
 @OptIn(ExperimentalCoroutinesApi::class, ExperimentalUuidApi::class)
 class InvitationViewModelTest {
     private val repository = FakeRepository()
-    private val model = InvitationViewModel(
-        RelationshipsInteractor(repository),
-        object : FitnessManagerErrorHandler {
-            override fun handleError(error: Throwable) = ShowSnackBar(error.message.orEmpty())
-        },
-    )
+    private val model =
+        InvitationViewModel(
+            RelationshipsInteractor(repository),
+            object : FitnessManagerErrorHandler {
+                override fun handleError(error: Throwable) = ShowSnackBar(error.message.orEmpty())
+            },
+        )
 
     @BeforeTest
     fun setUp() {
@@ -53,87 +54,92 @@ class InvitationViewModelTest {
     }
 
     @Test
-    fun `missing invitation allows generation and retries preserve key until success`() = runTest {
-        model.showInvite()
-        runCurrent()
-        assertNull(invite().code)
-        repository.failNextPost = true
-        model.renew()
-        model.renew()
-        runCurrent()
-        assertEquals("timeout", invite().error)
-        val key = repository.creationKeys.single()
-        assertEquals(key, Uuid.parse(key).toString())
-        model.retryInvite()
-        runCurrent()
-        assertEquals(listOf(key, key), repository.creationKeys)
-        assertEquals("IP-7X4K", invite().code)
-        assertEquals("Действителен 7 дней", invite().validity)
-        model.renew()
-        runCurrent()
-        assertNotEquals(key, repository.creationKeys.last())
-    }
+    fun `missing invitation allows generation and retries preserve key until success`() =
+        runTest {
+            model.showInvite()
+            runCurrent()
+            assertNull(invite().code)
+            repository.failNextPost = true
+            model.renew()
+            model.renew()
+            runCurrent()
+            assertEquals("timeout", invite().error)
+            val key = repository.creationKeys.single()
+            assertEquals(key, Uuid.parse(key).toString())
+            model.retryInvite()
+            runCurrent()
+            assertEquals(listOf(key, key), repository.creationKeys)
+            assertEquals("IP-7X4K", invite().code)
+            assertEquals("Действителен 7 дней", invite().validity)
+            model.renew()
+            runCurrent()
+            assertNotEquals(key, repository.creationKeys.last())
+        }
 
     @Test
-    fun `stale preview cannot replace a different trainer or reopen a dismissed sheet`() = runTest {
-        model.showConnect()
-        model.edit("IP-SLOW")
-        runCurrent()
-        assertTrue(connect().searching)
-        model.edit(" ip-7x4k ")
-        runCurrent()
-        assertEquals("Тренер", connect().trainer)
-        assertEquals("Силовые — 5 лет", connect().description)
-        repository.slow.complete(TrainerPreview("Другой", "Йога", 4))
-        runCurrent()
-        assertEquals("Тренер", connect().trainer)
-        model.edit("IP-7X4")
-        assertNull(connect().trainer)
-        model.confirm()
-        runCurrent()
-        assertTrue(repository.connections.isEmpty())
-        model.edit("IP-7X4K")
-        model.close()
-        runCurrent()
-        assertEquals(InvitationState.Hidden, model.viewState.value)
-    }
+    fun `stale preview cannot replace a different trainer or reopen a dismissed sheet`() =
+        runTest {
+            model.showConnect()
+            model.edit("IP-SLOW")
+            runCurrent()
+            assertTrue(connect().searching)
+            model.edit(" ip-7x4k ")
+            runCurrent()
+            assertEquals("Тренер", connect().trainer)
+            assertEquals("Силовые — 5 лет", connect().description)
+            repository.slow.complete(TrainerPreview("Другой", "Йога", 4))
+            runCurrent()
+            assertEquals("Тренер", connect().trainer)
+            model.edit("IP-7X4")
+            assertNull(connect().trainer)
+            model.confirm()
+            runCurrent()
+            assertTrue(repository.connections.isEmpty())
+            model.edit("IP-7X4K")
+            model.close()
+            runCurrent()
+            assertEquals(InvitationState.Hidden, model.viewState.value)
+        }
 
     @Test
-    fun `connection is explicit and retries reuse the key`() = runTest {
-        model.showConnect()
-        model.edit("IP-7X4K")
-        runCurrent()
-        assertTrue(repository.connections.isEmpty())
-        repository.failNextPost = true
-        model.confirm()
-        model.confirm()
-        runCurrent()
-        assertEquals("timeout", connect().error)
-        val attempt = repository.connections.single()
-        assertEquals("IP-7X4K", attempt.first)
-        assertEquals(attempt.second, Uuid.parse(attempt.second).toString())
-        model.confirm()
-        runCurrent()
-        assertEquals(listOf(attempt, attempt), repository.connections)
-        assertEquals(InvitationState.Hidden, model.viewState.value)
-    }
+    fun `connection is explicit and retries reuse the key`() =
+        runTest {
+            model.showConnect()
+            model.edit("IP-7X4K")
+            runCurrent()
+            assertTrue(repository.connections.isEmpty())
+            repository.failNextPost = true
+            model.confirm()
+            model.confirm()
+            runCurrent()
+            assertEquals("timeout", connect().error)
+            val attempt = repository.connections.single()
+            assertEquals("IP-7X4K", attempt.first)
+            assertEquals(attempt.second, Uuid.parse(attempt.second).toString())
+            model.confirm()
+            runCurrent()
+            assertEquals(listOf(attempt, attempt), repository.connections)
+            assertEquals(InvitationState.Hidden, model.viewState.value)
+        }
 
     @Test
-    fun `another code after a timeout requires a new key`() = runTest {
-        model.showConnect()
-        model.edit("IP-7X4K")
-        runCurrent()
-        repository.failNextPost = true
-        model.confirm()
-        runCurrent()
-        model.edit("IP-ABCD")
-        runCurrent()
-        model.confirm()
-        runCurrent()
-        assertNotEquals(repository.connections.first().second, repository.connections.last().second)
-    }
+    fun `another code after a timeout requires a new key`() =
+        runTest {
+            model.showConnect()
+            model.edit("IP-7X4K")
+            runCurrent()
+            repository.failNextPost = true
+            model.confirm()
+            runCurrent()
+            model.edit("IP-ABCD")
+            runCurrent()
+            model.confirm()
+            runCurrent()
+            assertNotEquals(repository.connections.first().second, repository.connections.last().second)
+        }
 
     private fun invite() = assertIs<InvitationState.Invite>(model.viewState.value)
+
     private fun connect() = assertIs<InvitationState.Connect>(model.viewState.value)
 
     private class FakeRepository : InvitationsRepository {
@@ -156,7 +162,10 @@ class InvitationViewModelTest {
             return TrainerPreview("Тренер", "Силовые", 5)
         }
 
-        override suspend fun connect(code: String, key: String): String {
+        override suspend fun connect(
+            code: String,
+            key: String,
+        ): String {
             connections.add(code to key)
             checkPost()
             return "rel-1"

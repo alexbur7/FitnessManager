@@ -6,7 +6,11 @@ import ru.alexbur.fintess_manager.feature.clients.domain.repository.ClientsRepos
 internal class ClientsInteractor(
     private val repository: ClientsRepository,
 ) {
-    suspend fun getClients(limit: Int, offset: Int, query: String = "") = safeRunCatching {
+    suspend fun getClients(
+        limit: Int,
+        offset: Int,
+        query: String = "",
+    ) = safeRunCatching {
         repository.getClients(limit = limit, offset = offset, query = query)
     }
 }

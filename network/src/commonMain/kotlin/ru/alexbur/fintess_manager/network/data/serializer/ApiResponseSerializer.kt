@@ -8,11 +8,10 @@ import kotlinx.serialization.json.jsonObject
 import ru.alexbur.fintess_manager.network.data.models.ApiResponse
 
 internal object ApiResponseSerializer : JsonContentPolymorphicSerializer<ApiResponse>(ApiResponse::class) {
-    override fun selectDeserializer(element: JsonElement): DeserializationStrategy<ApiResponse> {
-        return when {
+    override fun selectDeserializer(element: JsonElement): DeserializationStrategy<ApiResponse> =
+        when {
             "data" in element.jsonObject -> ApiResponse.Success.serializer()
             "error" in element.jsonObject -> ApiResponse.Error.serializer()
             else -> throw SerializationException("Unknown response format: $element")
         }
-    }
 }

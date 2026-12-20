@@ -16,17 +16,18 @@ class CalendarMapperTest {
 
     @Test
     fun fullDateBothNamesAndRelationshipAreRetained() {
-        val dto = AppointmentResponse(
-            id = 42L,
-            relationshipId = "rel-7",
-            date = "2027-01-05",
-            time = "10:30",
-            endTime = "11:30",
-            title = "Кардио",
-            clientName = "Клиент А",
-            trainerName = "Тренер Б",
-            status = "active",
-        )
+        val dto =
+            AppointmentResponse(
+                id = 42L,
+                relationshipId = "rel-7",
+                date = "2027-01-05",
+                time = "10:30",
+                endTime = "11:30",
+                title = "Кардио",
+                clientName = "Клиент А",
+                trainerName = "Тренер Б",
+                status = "active",
+            )
         val appointment = mapper.map(dto)
         assertEquals(LocalDate(2027, 1, 5), appointment.date)
         assertEquals("rel-7", appointment.relationshipId)

@@ -4,7 +4,16 @@ import io.ktor.http.Parameters
 import io.ktor.http.decodeURLPart
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.periodUntil
-import kotlinx.serialization.json.*
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 
 internal fun Request.invite(): JsonObject {
     checkRole(ActiveRole.Trainer)
@@ -18,9 +27,10 @@ internal fun Request.invite(): JsonObject {
 
 internal fun Request.renew(): JsonObject {
     checkRole(ActiveRole.Trainer)
-    val code = generateSequence {
-        "IP-" + List(4) { "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".random() }.joinToString("")
-    }.first { it != data.invitation.code }
+    val code =
+        generateSequence {
+            "IP-" + List(4) { "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".random() }.joinToString("")
+        }.first { it != data.invitation.code }
     data = data.copy(invitation = invitationFor(code, today))
     return invite()
 }
@@ -49,11 +59,19 @@ internal fun Request.preview(): JsonObject {
 
 internal fun Request.connect(): JsonObject {
     validateInvitation()
-    data = data.copy(
-        trainers = data.trainers + TrainerOption(SHARED_ID, data.trainer.displayName, 5, 0, today.toString()),
-        clients = data.clients + ClientOption(SHARED_ID, data.client.displayName, 5, today.toString(),
-            data.client.birthday?.toString()),
-    )
+    data =
+        data.copy(
+            trainers = data.trainers + TrainerOption(SHARED_ID, data.trainer.displayName, 5, 0, today.toString()),
+            clients =
+                data.clients +
+                    ClientOption(
+                        SHARED_ID,
+                        data.client.displayName,
+                        5,
+                        today.toString(),
+                        data.client.birthday?.toString(),
+                    ),
+        )
     return buildJsonObject { put("relationships_id", SHARED_ID) }
 }
 
@@ -62,7 +80,10 @@ private fun JsonObjectBuilder.nameFields(name: String) {
     put("last_name", name.substringAfter(' '))
 }
 
-private fun Request.people(clients: Boolean, detail: Boolean) = if (clients) {
+private fun Request.people(
+    clients: Boolean,
+    detail: Boolean,
+) = if (clients) {
     data.clients.map { client ->
         buildJsonObject {
             put("relationships_id", client.relationshipId)
@@ -73,7 +94,15 @@ private fun Request.people(clients: Boolean, detail: Boolean) = if (clients) {
                 !detail && client.remainingWorkouts >= 20 -> put("workouts_status", "Новый")
             }
             if (detail) {
-                val weight = if (client.relationshipId == SHARED_ID) data.progress?.history?.lastOrNull()?.tenths else null
+                val weight =
+                    if (client.relationshipId == SHARED_ID) {
+                        data.progress
+                            ?.history
+                            ?.lastOrNull()
+                            ?.tenths
+                    } else {
+                        null
+                    }
                 put("weight_kg", (weight ?: 684) / 10.0)
                 put("height_cm", 168)
                 put("age", client.birthdayIso?.let { LocalDate.parse(it).periodUntil(today).years } ?: 29)
@@ -96,13 +125,17 @@ private fun Request.people(clients: Boolean, detail: Boolean) = if (clients) {
     }
 }
 
-internal fun Request.relationships(path: List<String>, query: Parameters): JsonObject {
+internal fun Request.relationships(
+    path: List<String>,
+    query: Parameters,
+): JsonObject {
     val collection = path.getOrNull(1) ?: missing()
-    val clients = when (collection) {
-        "clients" -> true
-        "trainers" -> false
-        else -> missing()
-    }
+    val clients =
+        when (collection) {
+            "clients" -> true
+            "trainers" -> false
+            else -> missing()
+        }
     checkRole(if (clients) ActiveRole.Trainer else ActiveRole.Client)
     val people = people(clients, path.size > 2)
     if (path.size == 2) {
@@ -110,26 +143,31 @@ internal fun Request.relationships(path: List<String>, query: Parameters): JsonO
         val limit = query["limit"]?.toInt() ?: 20
         if (offset < 0 || limit <= 0) invalid()
         val search = query["query"].orEmpty().trim()
-        val matches = people.filter {
-            val name = it.getValue("first_name").jsonPrimitive.content + " " + it.getValue("last_name").jsonPrimitive.content
-            name.contains(search, ignoreCase = true)
-        }
+        val matches =
+            people.filter {
+                val name = it.getValue("first_name").jsonPrimitive.content + " " + it.getValue("last_name").jsonPrimitive.content
+                name.contains(search, ignoreCase = true)
+            }
         return buildJsonObject {
             put("total", matches.size)
             put(collection, JsonArray(matches.drop(offset).take(limit)))
         }
     }
     val id = path[2].decodeURLPart()
-    val person = people.find { it["relationships_id"] == JsonPrimitive(id) }
-        ?: fail(404, "RELATIONSHIP_NOT_FOUND", "Связь не найдена")
+    val person =
+        people.find { it["relationships_id"] == JsonPrimitive(id) }
+            ?: fail(404, "RELATIONSHIP_NOT_FOUND", "Связь не найдена")
     if (path.size == 3) return person
     if (path.size != 4 || path[3] != "trainings") missing()
-    val date = query["date"]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-        ?: fail(400, "INVALID_DATE", "Проверьте дату")
+    val date =
+        query["date"]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            ?: fail(400, "INVALID_DATE", "Проверьте дату")
     return buildJsonObject {
         putJsonArray("trainings") {
-            data.workouts.filter { it.relationshipId == id && it.dateIso == date.toString() }
-                .sortedBy { it.startTime }.forEach { workout ->
+            data.workouts
+                .filter { it.relationshipId == id && it.dateIso == date.toString() }
+                .sortedBy { it.startTime }
+                .forEach { workout ->
                     addJsonObject {
                         put("id", workout.id)
                         put("start_time", workout.startTime)

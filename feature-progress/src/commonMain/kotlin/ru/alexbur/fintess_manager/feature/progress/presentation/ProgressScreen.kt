@@ -22,14 +22,20 @@ data object WeightChartRoute : Route
 
 class ProgressScreenFactory : ScreenFactory<ProgressRoute> {
     @Composable
-    override fun create(navigator: Navigator, route: ProgressRoute) {
+    override fun create(
+        navigator: Navigator,
+        route: ProgressRoute,
+    ) {
         ProgressScreen(navigator, chart = false)
     }
 }
 
 class WeightChartScreenFactory : ScreenFactory<WeightChartRoute> {
     @Composable
-    override fun create(navigator: Navigator, route: WeightChartRoute) {
+    override fun create(
+        navigator: Navigator,
+        route: WeightChartRoute,
+    ) {
         ProgressScreen(navigator, chart = true)
     }
 }

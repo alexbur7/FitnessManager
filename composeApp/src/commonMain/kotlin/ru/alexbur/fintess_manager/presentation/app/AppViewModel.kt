@@ -17,8 +17,12 @@ import ru.alexbur.fintess_manager.presentation.main.navigation.MainRoute
 
 internal sealed interface StartupState {
     data object Loading : StartupState
+
     data object Failed : StartupState
-    data class Ready(val start: Route) : StartupState
+
+    data class Ready(
+        val start: Route,
+    ) : StartupState
 }
 
 internal class AppViewModel(
@@ -54,13 +58,15 @@ internal class AppViewModel(
             return
         }
         state.value = StartupState.Loading
-        loadJob = viewModelScope.launch {
-            state.value = interactor.load().fold(
-                onSuccess = { StartupState.Ready(if (it.activeRole == null) RoleRoute else MainRoute) },
-                onFailure = {
-                    if (preferences.accessToken.isBlank()) StartupState.Ready(LoginRoute) else StartupState.Failed
-                },
-            )
-        }
+        loadJob =
+            viewModelScope.launch {
+                state.value =
+                    interactor.load().fold(
+                        onSuccess = { StartupState.Ready(if (it.activeRole == null) RoleRoute else MainRoute) },
+                        onFailure = {
+                            if (preferences.accessToken.isBlank()) StartupState.Ready(LoginRoute) else StartupState.Failed
+                        },
+                    )
+            }
     }
 }

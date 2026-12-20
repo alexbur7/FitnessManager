@@ -28,28 +28,33 @@ internal class CalendarViewModel(
     private val errorHandler: FitnessManagerErrorHandler,
     private val selection: CalendarSelection = CalendarSelection(),
 ) : ViewModel() {
-
-    private val today = Clock.System.now().toLocalDateTime(TimeZone.of(interactor.timeZone)).date
+    private val today =
+        Clock.System
+            .now()
+            .toLocalDateTime(TimeZone.of(interactor.timeZone))
+            .date
     private var monday = today.minus(today.dayOfWeek.ordinal, DateTimeUnit.DAY)
 
-    private fun buildWeekDays(weekMonday: LocalDate): List<CalendarDay> = (0..6).map { i ->
-        val date = weekMonday.plus(i, DateTimeUnit.DAY)
-        CalendarDay(
-            name = weekDays[i],
-            number = date.dayOfMonth,
-            isToday = date == today,
-        )
-    }
+    private fun buildWeekDays(weekMonday: LocalDate): List<CalendarDay> =
+        (0..6).map { i ->
+            val date = weekMonday.plus(i, DateTimeUnit.DAY)
+            CalendarDay(
+                name = weekDays[i],
+                number = date.dayOfMonth,
+                isToday = date == today,
+            )
+        }
 
-    private val _viewState = MutableStateFlow(
-        CalendarViewState(
-            days = buildWeekDays(monday),
-            selectedDayNumber = today.dayOfMonth,
-            sectionTitle = "",
-            workouts = emptyList(),
-            isLoading = true,
-        ),
-    )
+    private val _viewState =
+        MutableStateFlow(
+            CalendarViewState(
+                days = buildWeekDays(monday),
+                selectedDayNumber = today.dayOfMonth,
+                sectionTitle = "",
+                workouts = emptyList(),
+                isLoading = true,
+            ),
+        )
     val viewState: StateFlow<CalendarViewState> = _viewState.asStateFlow()
 
     private val _viewEvent = MutableEventFlow()
@@ -74,9 +79,18 @@ internal class CalendarViewModel(
 
     fun obtainAction(action: CalendarAction) {
         when (action) {
-            is CalendarAction.DaySelected -> selectDay(action.dayNumber)
-            CalendarAction.NextWeek -> shiftWeek(offset = 1)
-            CalendarAction.PreviousWeek -> shiftWeek(offset = -1)
+            is CalendarAction.DaySelected -> {
+                selectDay(action.dayNumber)
+            }
+
+            CalendarAction.NextWeek -> {
+                shiftWeek(offset = 1)
+            }
+
+            CalendarAction.PreviousWeek -> {
+                shiftWeek(offset = -1)
+            }
+
             CalendarAction.CreateWorkout -> {
                 val state = _viewState.value
                 if (state.role != ActiveRole.Trainer) return
@@ -86,6 +100,7 @@ internal class CalendarViewModel(
                     _viewEvent.trySend(Navigation(CreateWorkoutRoute(date.toString())))
                 }
             }
+
             CalendarAction.Retry -> {
                 _viewState.value = _viewState.value.copy(isLoading = true, isError = false)
                 loadAppointments()
@@ -97,19 +112,23 @@ internal class CalendarViewModel(
         showWeek(monday.plus(offset * 7, DateTimeUnit.DAY))
     }
 
-    private fun showWeek(start: LocalDate, selected: Int? = null) {
+    private fun showWeek(
+        start: LocalDate,
+        selected: Int? = null,
+    ) {
         monday = start
         val newDays = buildWeekDays(monday)
         val newSelectedDay = selected ?: newDays.firstOrNull { it.isToday }?.number ?: newDays.first().number
         allAppointments = null
-        _viewState.value = _viewState.value.copy(
-            days = newDays,
-            selectedDayNumber = newSelectedDay,
-            workouts = emptyList(),
-            sectionTitle = "",
-            isLoading = true,
-            isError = false,
-        )
+        _viewState.value =
+            _viewState.value.copy(
+                days = newDays,
+                selectedDayNumber = newSelectedDay,
+                workouts = emptyList(),
+                sectionTitle = "",
+                isLoading = true,
+                isError = false,
+            )
         loadAppointments()
     }
 
@@ -117,18 +136,20 @@ internal class CalendarViewModel(
         appointmentsJob?.cancel()
         val role = _viewState.value.role ?: return
         val start = monday
-        appointmentsJob = viewModelScope.launch {
-            val result = interactor.week(start, role)
-            ensureActive()
-            if (role != interactor.role.value) return@launch
-            result.onSuccess { appointments ->
-                allAppointments = appointments
-                updateStateForDay(_viewState.value.selectedDayNumber)
-            }.onFailure { error ->
-                _viewState.value = _viewState.value.copy(isLoading = false, isError = true)
-                _viewEvent.send(errorHandler.handleError(error))
+        appointmentsJob =
+            viewModelScope.launch {
+                val result = interactor.week(start, role)
+                ensureActive()
+                if (role != interactor.role.value) return@launch
+                result
+                    .onSuccess { appointments ->
+                        allAppointments = appointments
+                        updateStateForDay(_viewState.value.selectedDayNumber)
+                    }.onFailure { error ->
+                        _viewState.value = _viewState.value.copy(isLoading = false, isError = true)
+                        _viewEvent.send(errorHandler.handleError(error))
+                    }
             }
-        }
     }
 
     private fun selectDay(dayNumber: Int) {
@@ -146,37 +167,46 @@ internal class CalendarViewModel(
         val date = monday.plus(index, DateTimeUnit.DAY)
         val filtered = allAppointments.orEmpty().filter { it.date == date }
         val day = state.days[index]
-        _viewState.value = _viewState.value.copy(
-            selectedDayNumber = dayNumber,
-            workouts = filtered.map { it.toWorkoutItem(state.role) },
-            sectionTitle = buildSectionTitle(
-                count = filtered.size,
-                isToday = day.isToday,
-                dayName = day.name,
-            ),
-            isLoading = false,
-        )
+        _viewState.value =
+            _viewState.value.copy(
+                selectedDayNumber = dayNumber,
+                workouts = filtered.map { it.toWorkoutItem(state.role) },
+                sectionTitle =
+                    buildSectionTitle(
+                        count = filtered.size,
+                        isToday = day.isToday,
+                        dayName = day.name,
+                    ),
+                isLoading = false,
+            )
     }
 
-    private fun buildSectionTitle(count: Int, isToday: Boolean, dayName: String): String {
+    private fun buildSectionTitle(
+        count: Int,
+        isToday: Boolean,
+        dayName: String,
+    ): String {
         val prefix = if (isToday) "Сегодня" else dayName
-        val word = when {
-            count % 100 in 11..14 -> "тренировок"
-            count % 10 == 1 -> "тренировка"
-            count % 10 in 2..4 -> "тренировки"
-            else -> "тренировок"
-        }
+        val word =
+            when {
+                count % 100 in 11..14 -> "тренировок"
+                count % 10 == 1 -> "тренировка"
+                count % 10 in 2..4 -> "тренировки"
+                else -> "тренировок"
+            }
         return "$prefix — $count $word"
     }
 
-    private fun Appointment.toWorkoutItem(role: ActiveRole?) = WorkoutItem(
-        time = time,
-        duration = endTime,
-        title = title,
-        participant = if (role == ActiveRole.Client) trainerName else clientName,
-        status = when (status) {
-            Appointment.Status.ACTIVE -> WorkoutStatus.Active
-            Appointment.Status.SOON -> WorkoutStatus.Soon
-        },
-    )
+    private fun Appointment.toWorkoutItem(role: ActiveRole?) =
+        WorkoutItem(
+            time = time,
+            duration = endTime,
+            title = title,
+            participant = if (role == ActiveRole.Client) trainerName else clientName,
+            status =
+                when (status) {
+                    Appointment.Status.ACTIVE -> WorkoutStatus.Active
+                    Appointment.Status.SOON -> WorkoutStatus.Soon
+                },
+        )
 }

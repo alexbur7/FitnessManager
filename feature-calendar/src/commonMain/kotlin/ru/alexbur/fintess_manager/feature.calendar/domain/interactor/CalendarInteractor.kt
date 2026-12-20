@@ -16,15 +16,24 @@ internal class CalendarInteractor(
     val role get() = session.role
     val timeZone get() = session.timeZone
 
-    suspend fun week(monday: LocalDate, role: ActiveRole) = safeRunCatching {
+    suspend fun week(
+        monday: LocalDate,
+        role: ActiveRole,
+    ) = safeRunCatching {
         repository.getAppointments(monday, monday.plus(6, DateTimeUnit.DAY), role, session.timeZone)
     }
 
-    suspend fun clients(query: String, offset: Int) = safeRunCatching {
+    suspend fun clients(
+        query: String,
+        offset: Int,
+    ) = safeRunCatching {
         repository.clients(query.trim(), limit = 20, offset = offset)
     }
 
-    suspend fun create(draft: WorkoutDraft, idempotencyKey: String) = safeRunCatching {
+    suspend fun create(
+        draft: WorkoutDraft,
+        idempotencyKey: String,
+    ) = safeRunCatching {
         require(role.value == ActiveRole.Trainer) { "Создавать тренировки может только тренер" }
         repository.create(draft, idempotencyKey)
     }

@@ -9,7 +9,7 @@ import ru.alexbur.fintess_manager.navigation.ScreenFactory
 
 internal inline fun <reified T : Route> NavGraphBuilder.create(
     navigator: Navigator,
-    factory: ScreenFactory<T>
+    factory: ScreenFactory<T>,
 ) {
     this.composable<T> { stackEntry ->
         val data = stackEntry.toRoute<T>()

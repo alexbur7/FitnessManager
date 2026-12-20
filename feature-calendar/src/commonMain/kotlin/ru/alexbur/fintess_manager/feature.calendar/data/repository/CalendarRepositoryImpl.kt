@@ -21,23 +21,37 @@ internal class CalendarRepositoryImpl(
         role: ActiveRole,
         timeZone: String,
     ) = withContext(dispatcherProvider.io()) {
-        val request = AppointmentsRequest(
-            role = role.name.lowercase(),
-            startDate = startDate.toString(),
-            endDate = endDate.toString(),
-            timeZone = timeZone,
-        )
-        api.getAppointments(request).appointments.map(mapper::map).sortedBy { it.time }
+        val request =
+            AppointmentsRequest(
+                role = role.name.lowercase(),
+                startDate = startDate.toString(),
+                endDate = endDate.toString(),
+                timeZone = timeZone,
+            )
+        api
+            .getAppointments(request)
+            .appointments
+            .map(mapper::map)
+            .sortedBy { it.time }
     }
 
-    override suspend fun clients(query: String, limit: Int, offset: Int) = withContext(dispatcherProvider.io()) {
+    override suspend fun clients(
+        query: String,
+        limit: Int,
+        offset: Int,
+    ) = withContext(dispatcherProvider.io()) {
         mapper.map(api.clients(query, limit, offset))
     }
 
-    override suspend fun create(draft: WorkoutDraft, idempotencyKey: String) = withContext(dispatcherProvider.io()) {
+    override suspend fun create(
+        draft: WorkoutDraft,
+        idempotencyKey: String,
+    ) = withContext(dispatcherProvider.io()) {
         val result = mapper.map(api.create(mapper.map(draft), idempotencyKey))
-        check(result.relationshipId == draft.relationshipId && result.dates.sorted() == draft.dates &&
-            result.appointmentIds.distinct().size == draft.dates.size)
+        check(
+            result.relationshipId == draft.relationshipId && result.dates.sorted() == draft.dates &&
+                result.appointmentIds.distinct().size == draft.dates.size,
+        )
         result
     }
 }

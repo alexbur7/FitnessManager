@@ -55,10 +55,12 @@ internal fun ClientsScreen(
 data object ClientsRoute : Route
 
 class ClientsScreenFactory : ScreenFactory<ClientsRoute> {
-
     @NonRestartableComposable
     @Composable
-    override fun create(navigator: Navigator, route: ClientsRoute) {
+    override fun create(
+        navigator: Navigator,
+        route: ClientsRoute,
+    ) {
         ClientsScreen(navigator, koinViewModel<ClientsViewModel>())
     }
 }

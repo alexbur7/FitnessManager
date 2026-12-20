@@ -10,14 +10,20 @@ import io.ktor.http.contentType
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-internal class ProgressApi(private val client: HttpClient) {
+internal class ProgressApi(
+    private val client: HttpClient,
+) {
     suspend fun getProgress(): ProgressResponse = client.get("progress").body()
 
-    suspend fun putWeight(date: String, request: WeightRequest): ProgressResponse =
-        client.put("progress/weight/$date") {
-            contentType(ContentType.Application.Json)
-            setBody(request)
-        }.body()
+    suspend fun putWeight(
+        date: String,
+        request: WeightRequest,
+    ): ProgressResponse =
+        client
+            .put("progress/weight/$date") {
+                contentType(ContentType.Application.Json)
+                setBody(request)
+            }.body()
 }
 
 @Serializable
@@ -34,4 +40,6 @@ internal data class WeightResponse(
 )
 
 @Serializable
-internal data class WeightRequest(@SerialName("tenths") val tenths: Int)
+internal data class WeightRequest(
+    @SerialName("tenths") val tenths: Int,
+)

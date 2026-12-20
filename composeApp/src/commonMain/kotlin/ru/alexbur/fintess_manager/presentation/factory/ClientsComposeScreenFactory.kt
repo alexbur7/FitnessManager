@@ -10,12 +10,12 @@ import ru.alexbur.fintess_manager.navigation.Navigator
 class ClientsComposeScreenFactory(
     private val builder: NavGraphBuilder,
 ) {
-
-    fun create(navigator: Navigator) = with(builder) {
-        create<ClientsRoute>(navigator, ClientsScreenFactory())
-        // Регистрация в том же NavGraphBuilder, что и ClientsRoute — критично: у таба Clients свой
-        // отдельный NavHost/NavController (MainScreen.kt TabContent), регистрация в app-level
-        // AppComposeScreenFactory сделала бы route недостижимым из таба Clients (см. plan.md).
-        create<ClientTrainingsRoute>(navigator, ClientTrainingsScreenFactory())
-    }
+    fun create(navigator: Navigator) =
+        with(builder) {
+            create<ClientsRoute>(navigator, ClientsScreenFactory())
+            // Регистрация в том же NavGraphBuilder, что и ClientsRoute — критично: у таба Clients свой
+            // отдельный NavHost/NavController (MainScreen.kt TabContent), регистрация в app-level
+            // AppComposeScreenFactory сделала бы route недостижимым из таба Clients (см. plan.md).
+            create<ClientTrainingsRoute>(navigator, ClientTrainingsScreenFactory())
+        }
 }

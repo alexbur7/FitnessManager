@@ -11,10 +11,11 @@ import platform.UIKit.popoverPresentationController
 internal actual fun rememberShareCode(): (String) -> Unit {
     val controller = LocalUIViewController.current
     return { code ->
-        val activity = UIActivityViewController(
-            activityItems = listOf("Код приглашения к тренеру в FitPro — $code"),
-            applicationActivities = null,
-        )
+        val activity =
+            UIActivityViewController(
+                activityItems = listOf("Код приглашения к тренеру в FitPro — $code"),
+                applicationActivities = null,
+            )
         activity.popoverPresentationController?.apply {
             sourceView = controller.view
             sourceRect = controller.view.bounds

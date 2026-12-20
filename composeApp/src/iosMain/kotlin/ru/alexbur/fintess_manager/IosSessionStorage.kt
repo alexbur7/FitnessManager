@@ -37,7 +37,10 @@ internal class IosSessionStorage(
 
     override fun read(scope: String): String? = readSessions()[scope]
 
-    override fun write(scope: String, value: String) {
+    override fun write(
+        scope: String,
+        value: String,
+    ) {
         val record = LocalSessions(deviceId, readSessions() + (scope to value))
         val encoded = Json.encodeToString(record) as NSString
         val data = checkNotNull(encoded.dataUsingEncoding(NSUTF8StringEncoding))
@@ -60,10 +63,19 @@ internal class IosSessionStorage(
 }
 
 @Serializable
-private data class LocalSessions(val deviceId: String, val sessions: Map<String, String>)
+private data class LocalSessions(
+    val deviceId: String,
+    val sessions: Map<String, String>,
+)
 
 @OptIn(ExperimentalForeignApi::class)
 private fun appSupportDirectory(): NSURL =
-    checkNotNull(NSFileManager.defaultManager.URLForDirectory(
-        NSApplicationSupportDirectory, NSUserDomainMask, null, true, null,
-    ))
+    checkNotNull(
+        NSFileManager.defaultManager.URLForDirectory(
+            NSApplicationSupportDirectory,
+            NSUserDomainMask,
+            null,
+            true,
+            null,
+        ),
+    )

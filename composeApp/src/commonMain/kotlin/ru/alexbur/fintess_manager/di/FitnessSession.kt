@@ -37,69 +37,78 @@ private data class RefreshedTokens(
     @SerialName("refresh_token") val refreshToken: String? = null,
 )
 
-internal val FitnessSession = createClientPlugin("FitnessSession", ::FitnessSessionConfig) {
-    val preferences = pluginConfig.preferences
-    val expiry = pluginConfig.expiry
-    val userAgent = "FitnessManager/1 (${preferences.installationId})"
-    val refreshLock = Mutex()
-    val replacedAccessTokens = mutableSetOf<String>()
-    var latestRefreshAccess: String? = null
+internal val FitnessSession =
+    createClientPlugin("FitnessSession", ::FitnessSessionConfig) {
+        val preferences = pluginConfig.preferences
+        val expiry = pluginConfig.expiry
+        val userAgent = "FitnessManager/1 (${preferences.installationId})"
+        val refreshLock = Mutex()
+        val replacedAccessTokens = mutableSetOf<String>()
+        var latestRefreshAccess: String? = null
 
-    fun invalidate() {
-        preferences.saveTokens("", "")
-        replacedAccessTokens.clear()
-        latestRefreshAccess = null
-        expiry.invalidate()
-    }
-
-    onRequest { request, _ -> request.headers.set(HttpHeaders.UserAgent, userAgent) }
-
-    on(Send) { request ->
-        if (request.url.encodedPath.trim('/').substringBeforeLast('/').substringAfterLast('/') == "login") return@on proceed(request)
-        val access = preferences.accessToken
-        if (access.isNotBlank()) request.bearerAuth(access)
-        val response = proceed(request)
-        if (response.response.status != HttpStatusCode.Unauthorized) return@on response
-
-        val renewed = refreshLock.withLock {
-            val current = preferences.accessToken
-            if (current != access) {
-                return@withLock current.takeIf { it == latestRefreshAccess && access in replacedAccessTokens }
-            }
-            if (current.isBlank() || preferences.refreshToken.isBlank()) {
-                invalidate()
-                return@withLock null
-            }
-
-            val renewal = client.post("login/refresh") { bearerAuth(preferences.refreshToken) }
-            when (renewal.status) {
-                HttpStatusCode.BadRequest, HttpStatusCode.Unauthorized -> {
-                    invalidate()
-                    null
-                }
-                else -> {
-                    check(renewal.status.isSuccess()) { "Не удалось обновить сессию" }
-                    val tokens = renewal.body<RefreshedTokens>()
-                    check(tokens.accessToken.isNotBlank())
-                    if (current != latestRefreshAccess) replacedAccessTokens.clear()
-                    if (replacedAccessTokens.size >= 16) replacedAccessTokens.clear()
-                    replacedAccessTokens.add(current)
-                    latestRefreshAccess = tokens.accessToken
-                    val refreshToken = tokens.refreshToken?.takeIf(String::isNotBlank) ?: preferences.refreshToken
-                    preferences.saveTokens(tokens.accessToken, refreshToken)
-                    tokens.accessToken
-                }
-            }
-        } ?: return@on response
-
-        request.headers.remove(HttpHeaders.Authorization)
-        request.bearerAuth(renewed)
-        val retried = proceed(request)
-        if (retried.response.status == HttpStatusCode.Unauthorized) {
-            refreshLock.withLock {
-                if (preferences.accessToken == renewed) invalidate()
-            }
+        fun invalidate() {
+            preferences.saveTokens("", "")
+            replacedAccessTokens.clear()
+            latestRefreshAccess = null
+            expiry.invalidate()
         }
-        retried
+
+        onRequest { request, _ -> request.headers.set(HttpHeaders.UserAgent, userAgent) }
+
+        on(Send) { request ->
+            if (request.url.encodedPath
+                    .trim('/')
+                    .substringBeforeLast('/')
+                    .substringAfterLast('/') == "login"
+            ) {
+                return@on proceed(request)
+            }
+            val access = preferences.accessToken
+            if (access.isNotBlank()) request.bearerAuth(access)
+            val response = proceed(request)
+            if (response.response.status != HttpStatusCode.Unauthorized) return@on response
+
+            val renewed =
+                refreshLock.withLock {
+                    val current = preferences.accessToken
+                    if (current != access) {
+                        return@withLock current.takeIf { it == latestRefreshAccess && access in replacedAccessTokens }
+                    }
+                    if (current.isBlank() || preferences.refreshToken.isBlank()) {
+                        invalidate()
+                        return@withLock null
+                    }
+
+                    val renewal = client.post("login/refresh") { bearerAuth(preferences.refreshToken) }
+                    when (renewal.status) {
+                        HttpStatusCode.BadRequest, HttpStatusCode.Unauthorized -> {
+                            invalidate()
+                            null
+                        }
+
+                        else -> {
+                            check(renewal.status.isSuccess()) { "Не удалось обновить сессию" }
+                            val tokens = renewal.body<RefreshedTokens>()
+                            check(tokens.accessToken.isNotBlank())
+                            if (current != latestRefreshAccess) replacedAccessTokens.clear()
+                            if (replacedAccessTokens.size >= 16) replacedAccessTokens.clear()
+                            replacedAccessTokens.add(current)
+                            latestRefreshAccess = tokens.accessToken
+                            val refreshToken = tokens.refreshToken?.takeIf(String::isNotBlank) ?: preferences.refreshToken
+                            preferences.saveTokens(tokens.accessToken, refreshToken)
+                            tokens.accessToken
+                        }
+                    }
+                } ?: return@on response
+
+            request.headers.remove(HttpHeaders.Authorization)
+            request.bearerAuth(renewed)
+            val retried = proceed(request)
+            if (retried.response.status == HttpStatusCode.Unauthorized) {
+                refreshLock.withLock {
+                    if (preferences.accessToken == renewed) invalidate()
+                }
+            }
+            retried
+        }
     }
-}

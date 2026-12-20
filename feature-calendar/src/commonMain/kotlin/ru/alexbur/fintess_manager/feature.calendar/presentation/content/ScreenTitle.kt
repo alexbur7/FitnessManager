@@ -40,12 +40,16 @@ import ru.alexbur.fintess_manager.feature.calendar.presentation.WorkoutItem
 import ru.alexbur.fintess_manager.feature.calendar.presentation.WorkoutStatus
 import ru.alexbur.fintess_manager.uikit.AppColors
 
-internal val SelectedDayGradient = Brush.horizontalGradient(
-    colors = listOf(AppColors.Purple, AppColors.PurpleEnd),
-)
+internal val SelectedDayGradient =
+    Brush.horizontalGradient(
+        colors = listOf(AppColors.Purple, AppColors.PurpleEnd),
+    )
 
 @Composable
-internal fun ScreenTitle(onPreviousWeek: () -> Unit, onNextWeek: () -> Unit) {
+internal fun ScreenTitle(
+    onPreviousWeek: () -> Unit,
+    onNextWeek: () -> Unit,
+) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = "Мои тренировки",
@@ -60,7 +64,11 @@ internal fun ScreenTitle(onPreviousWeek: () -> Unit, onNextWeek: () -> Unit) {
 }
 
 @Composable
-private fun WeekButton(label: String, description: String, onClick: () -> Unit) {
+private fun WeekButton(
+    label: String,
+    description: String,
+    onClick: () -> Unit,
+) {
     IconButton(
         modifier = Modifier.size(36.dp).semantics { contentDescription = description },
         onClick = onClick,
@@ -73,12 +81,12 @@ private fun WeekButton(label: String, description: String, onClick: () -> Unit) 
 internal fun RoleBadge(role: ActiveRole) {
     val color = if (role == ActiveRole.Trainer) AppColors.Purple else Color(0xFF4F8EF7)
     Box(
-        modifier = Modifier
-            .background(
-                color = color.copy(alpha = 0.13f),
-                shape = RoundedCornerShape(9.dp),
-            )
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+        modifier =
+            Modifier
+                .background(
+                    color = color.copy(alpha = 0.13f),
+                    shape = RoundedCornerShape(9.dp),
+                ).padding(horizontal = 8.dp, vertical = 2.dp),
     ) {
         Text(
             text = if (role == ActiveRole.Trainer) "Тренер" else "Клиент",
@@ -116,8 +124,10 @@ internal fun WeekNavigation(
 }
 
 // Целые пиксели исключают переполнение последней ячейки из-за округления каждой ширины.
-internal fun Density.weekDayWidth(stripWidthPx: Int, dayCount: Int): Dp =
-    minOf(43.dp.roundToPx(), stripWidthPx / dayCount).toDp()
+internal fun Density.weekDayWidth(
+    stripWidthPx: Int,
+    dayCount: Int,
+): Dp = minOf(43.dp.roundToPx(), stripWidthPx / dayCount).toDp()
 
 @Composable
 private fun DayCell(
@@ -128,21 +138,21 @@ private fun DayCell(
 ) {
     val shape = RoundedCornerShape(14.dp)
     Box(
-        modifier = modifier
-            .heightIn(min = 62.dp)
-            .clip(shape)
-            .then(
-                if (isSelected) {
-                    Modifier.background(brush = SelectedDayGradient)
-                } else {
-                    Modifier.background(color = AppColors.BgDayCell)
-                },
-            )
-            .selectable(
-                selected = isSelected,
-                role = Role.Button,
-                onClick = onClick,
-            ),
+        modifier =
+            modifier
+                .heightIn(min = 62.dp)
+                .clip(shape)
+                .then(
+                    if (isSelected) {
+                        Modifier.background(brush = SelectedDayGradient)
+                    } else {
+                        Modifier.background(color = AppColors.BgDayCell)
+                    },
+                ).selectable(
+                    selected = isSelected,
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -179,13 +189,14 @@ internal fun SectionHeader(title: String) {
 internal fun WorkoutCard(workout: WorkoutItem) {
     val shape = RoundedCornerShape(18.dp)
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 68.dp)
-            .clip(shape)
-            .background(color = AppColors.BgCard)
-            .border(width = 1.dp, color = AppColors.BgCardBorder, shape = shape)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 68.dp)
+                .clip(shape)
+                .background(color = AppColors.BgCard)
+                .border(width = 1.dp, color = AppColors.BgCardBorder, shape = shape)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(
@@ -214,19 +225,22 @@ internal fun WorkoutCard(workout: WorkoutItem) {
 
 @Composable
 private fun WorkoutStatusPill(status: WorkoutStatus) {
-    val pillColor = when (status) {
-        WorkoutStatus.Active -> AppColors.Green
-        WorkoutStatus.Soon -> AppColors.Purple
-    }
-    val pillText = when (status) {
-        WorkoutStatus.Active -> "Активно"
-        WorkoutStatus.Soon -> "Скоро"
-    }
+    val pillColor =
+        when (status) {
+            WorkoutStatus.Active -> AppColors.Green
+            WorkoutStatus.Soon -> AppColors.Purple
+        }
+    val pillText =
+        when (status) {
+            WorkoutStatus.Active -> "Активно"
+            WorkoutStatus.Soon -> "Скоро"
+        }
     Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(color = pillColor)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+        modifier =
+            Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(color = pillColor)
+                .padding(horizontal = 10.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(

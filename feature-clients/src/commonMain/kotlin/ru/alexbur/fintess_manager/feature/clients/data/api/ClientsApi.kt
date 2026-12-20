@@ -9,10 +9,15 @@ import ru.alexbur.fintess_manager.feature.clients.data.models.response.ClientsRe
 internal class ClientsApi(
     private val client: HttpClient,
 ) {
-    suspend fun getClients(limit: Int, offset: Int, query: String): ClientsResponse =
-        client.get("relationships/clients") {
-            parameter("limit", limit)
-            parameter("offset", offset)
-            if (query.isNotBlank()) parameter("query", query)
-        }.body()
+    suspend fun getClients(
+        limit: Int,
+        offset: Int,
+        query: String,
+    ): ClientsResponse =
+        client
+            .get("relationships/clients") {
+                parameter("limit", limit)
+                parameter("offset", offset)
+                if (query.isNotBlank()) parameter("query", query)
+            }.body()
 }

@@ -20,18 +20,30 @@ internal data class Account(
 )
 
 internal sealed interface AccountChange {
-    data class SelectRole(val role: ActiveRole) : AccountChange
-    data class PersonalData(val fullName: String, val birthday: LocalDate?) : AccountChange
-    data class Notifications(val enabled: Boolean) : AccountChange
+    data class SelectRole(
+        val role: ActiveRole,
+    ) : AccountChange
+
+    data class PersonalData(
+        val fullName: String,
+        val birthday: LocalDate?,
+    ) : AccountChange
+
+    data class Notifications(
+        val enabled: Boolean,
+    ) : AccountChange
 }
 
 internal interface AccountRepository {
     suspend fun load(): Account
+
     suspend fun update(change: AccountChange): Account
 }
 
 // Publish a role only after the backend has accepted the change.
-internal class AccountInteractor(private val repository: AccountRepository) : RoleProvider {
+internal class AccountInteractor(
+    private val repository: AccountRepository,
+) : RoleProvider {
     private val currentRole = MutableStateFlow<ActiveRole?>(null)
     override val role = currentRole.asStateFlow()
     override val timeZone: String get() = account.timeZone.id
@@ -40,14 +52,15 @@ internal class AccountInteractor(private val repository: AccountRepository) : Ro
 
     suspend fun load() = safeRunCatching { publish(repository.load()) }
 
-    suspend fun update(change: AccountChange) = safeRunCatching {
-        if (change is AccountChange.SelectRole) require(change.role in account.roles) { "Роль недоступна" }
-        val updated = repository.update(change)
-        if (change is AccountChange.SelectRole) {
-            require(updated.activeRole == change.role) { "Сервер не подтвердил смену роли" }
+    suspend fun update(change: AccountChange) =
+        safeRunCatching {
+            if (change is AccountChange.SelectRole) require(change.role in account.roles) { "Роль недоступна" }
+            val updated = repository.update(change)
+            if (change is AccountChange.SelectRole) {
+                require(updated.activeRole == change.role) { "Сервер не подтвердил смену роли" }
+            }
+            publish(updated)
         }
-        publish(updated)
-    }
 
     private fun publish(profile: Account): Account {
         account = profile

@@ -15,50 +15,68 @@ import kotlin.test.assertTrue
 
 class ActiveTabContentTest {
     @Test
-    fun `only the visible tab can handle back and the client stack survives switching`() = runTest {
-        val recomposer = Recomposer(coroutineContext)
-        val composition = Composition(EmptyApplier(), recomposer)
-        val handlers = mutableMapOf<BottomNavTab, () -> Boolean>()
-        lateinit var activeScreen: MutableState<String>
+    fun `only the visible tab can handle back and the client stack survives switching`() =
+        runTest {
+            val recomposer = Recomposer(coroutineContext)
+            val composition = Composition(EmptyApplier(), recomposer)
+            val handlers = mutableMapOf<BottomNavTab, () -> Boolean>()
+            lateinit var activeScreen: MutableState<String>
 
-        fun show(tab: BottomNavTab) {
-            composition.setContent {
-                ActiveTabContent(tab) { visible ->
-                    val screen = rememberSaveable { mutableStateOf(visible.name) }
-                    DisposableEffect(visible) {
-                        activeScreen = screen
-                        handlers[visible] = {
-                            val canPop = screen.value != visible.name
-                            screen.value = visible.name
-                            canPop
+            fun show(tab: BottomNavTab) {
+                composition.setContent {
+                    ActiveTabContent(tab) { visible ->
+                        val screen = rememberSaveable { mutableStateOf(visible.name) }
+                        DisposableEffect(visible) {
+                            activeScreen = screen
+                            handlers[visible] = {
+                                val canPop = screen.value != visible.name
+                                screen.value = visible.name
+                                canPop
+                            }
+                            onDispose { handlers.remove(visible) }
                         }
-                        onDispose { handlers.remove(visible) }
                     }
                 }
+                assertEquals(setOf(tab), handlers.keys)
             }
-            assertEquals(setOf(tab), handlers.keys)
-        }
 
-        try {
-            show(BottomNavTab.Clients)
-            activeScreen.value = "client/41"
-            show(BottomNavTab.Schedule)
-            assertFalse(handlers.values.single()())
-            show(BottomNavTab.Clients)
-            assertEquals("client/41", activeScreen.value)
-            assertTrue(handlers.values.single()())
-            assertFalse(handlers.values.single()())
-        } finally {
-            composition.dispose()
-            recomposer.cancel()
+            try {
+                show(BottomNavTab.Clients)
+                activeScreen.value = "client/41"
+                show(BottomNavTab.Schedule)
+                assertFalse(handlers.values.single()())
+                show(BottomNavTab.Clients)
+                assertEquals("client/41", activeScreen.value)
+                assertTrue(handlers.values.single()())
+                assertFalse(handlers.values.single()())
+            } finally {
+                composition.dispose()
+                recomposer.cancel()
+            }
         }
-    }
 
     private class EmptyApplier : AbstractApplier<Unit>(Unit) {
-        override fun insertTopDown(index: Int, instance: Unit) = Unit
-        override fun insertBottomUp(index: Int, instance: Unit) = Unit
-        override fun remove(index: Int, count: Int) = Unit
-        override fun move(from: Int, to: Int, count: Int) = Unit
+        override fun insertTopDown(
+            index: Int,
+            instance: Unit,
+        ) = Unit
+
+        override fun insertBottomUp(
+            index: Int,
+            instance: Unit,
+        ) = Unit
+
+        override fun remove(
+            index: Int,
+            count: Int,
+        ) = Unit
+
+        override fun move(
+            from: Int,
+            to: Int,
+            count: Int,
+        ) = Unit
+
         override fun onClear() = Unit
     }
 }

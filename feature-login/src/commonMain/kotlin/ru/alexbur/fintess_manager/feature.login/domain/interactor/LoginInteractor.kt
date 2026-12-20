@@ -6,11 +6,15 @@ import ru.alexbur.fintess_manager.feature.login.domain.repository.LoginRepositor
 internal class LoginInteractor(
     private val repository: LoginRepository,
 ) {
-    suspend fun getOtp(email: String) = safeRunCatching {
-        repository.getOtp(email)
-    }
+    suspend fun getOtp(email: String) =
+        safeRunCatching {
+            repository.getOtp(email)
+        }
 
-    suspend fun login(challengeId: String, otp: String) = safeRunCatching {
+    suspend fun login(
+        challengeId: String,
+        otp: String,
+    ) = safeRunCatching {
         repository.login(challengeId, otp)
     }
 }

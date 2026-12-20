@@ -12,12 +12,14 @@ import ru.alexbur.fintess_manager.navigation.ScreenFactory
 data object LoginRoute : Route
 
 class LoginScreenFactory(
-    private val onSignedIn: () -> Unit
+    private val onSignedIn: () -> Unit,
 ) : ScreenFactory<LoginRoute> {
-
     @NonRestartableComposable
     @Composable
-    override fun create(navigator: Navigator, route: LoginRoute) {
+    override fun create(
+        navigator: Navigator,
+        route: LoginRoute,
+    ) {
         LoginScreen(onSignedIn)
     }
 }

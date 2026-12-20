@@ -6,7 +6,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class GradientBucketTest {
-
     @Test
     fun `computeAvatarGradient is deterministic for same relationshipId`() {
         assertEquals(computeAvatarGradient("42"), computeAvatarGradient("42"))

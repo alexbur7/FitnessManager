@@ -58,16 +58,18 @@ internal class ProgressViewModel(
     fun load() {
         if (state.value.saving || loadJob?.isActive == true) return
         state.update { it.copy(loading = true, loadFailed = false, today = today()) }
-        loadJob = viewModelScope.launch {
-            val result = interactor.load()
-            ensureActive()
-            result.onSuccess { data ->
-                state.update { it.copy(loading = false, progress = data) }
-            }.onFailure {
-                state.update { it.copy(loading = false, loadFailed = true) }
-                showError(it, "Не удалось загрузить прогресс")
+        loadJob =
+            viewModelScope.launch {
+                val result = interactor.load()
+                ensureActive()
+                result
+                    .onSuccess { data ->
+                        state.update { it.copy(loading = false, progress = data) }
+                    }.onFailure {
+                        state.update { it.copy(loading = false, loadFailed = true) }
+                        showError(it, "Не удалось загрузить прогресс")
+                    }
             }
-        }
     }
 
     fun edit(input: String) {
@@ -90,19 +92,23 @@ internal class ProgressViewModel(
         viewModelScope.launch {
             val result = interactor.save(measurement)
             ensureActive()
-            result.onSuccess { data ->
-                failedMeasurement = null
-                state.value = ProgressViewState(today(), progress = data, loading = false)
-                events.send(ShowSnackBar("Вес сохранён"))
-            }.onFailure {
-                failedMeasurement = measurement
-                state.update { it.copy(saving = false) }
-                showError(it, "Не удалось сохранить вес. Повторите попытку")
-            }
+            result
+                .onSuccess { data ->
+                    failedMeasurement = null
+                    state.value = ProgressViewState(today(), progress = data, loading = false)
+                    events.send(ShowSnackBar("Вес сохранён"))
+                }.onFailure {
+                    failedMeasurement = measurement
+                    state.update { it.copy(saving = false) }
+                    showError(it, "Не удалось сохранить вес. Повторите попытку")
+                }
         }
     }
 
-    private suspend fun showError(error: Throwable, fallback: String) {
+    private suspend fun showError(
+        error: Throwable,
+        fallback: String,
+    ) {
         val safeError = if (error is ErrorModel) error else IllegalStateException(fallback, error)
         events.send(errorHandler.handleError(safeError))
     }

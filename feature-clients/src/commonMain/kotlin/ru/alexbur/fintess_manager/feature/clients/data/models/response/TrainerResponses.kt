@@ -4,7 +4,10 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
-internal data class TrainersResponse(val trainers: List<TrainerResponse>, val total: Int)
+internal data class TrainersResponse(
+    val trainers: List<TrainerResponse>,
+    val total: Int,
+)
 
 @Serializable
 internal data class TrainerResponse(

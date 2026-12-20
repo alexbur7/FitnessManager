@@ -39,7 +39,8 @@ internal class RoleViewModel(
         if (saving.value || interactor.role.value != null) return
         saving.value = true
         viewModelScope.launch {
-            interactor.update(AccountChange.SelectRole(selected.value))
+            interactor
+                .update(AccountChange.SelectRole(selected.value))
                 .onSuccess { events.trySend(Navigation(MainRoute, RoleRoute)) }
                 .onFailure {
                     saving.value = false
@@ -60,15 +61,24 @@ internal data class ProfileState(
     val saving: Boolean = false,
     val error: String? = null,
 ) {
-    private val parts = fullName.split(Regex("""\s+""")).filter(String::isNotBlank).take(2).reversed()
+    private val parts =
+        fullName
+            .split(Regex("""\s+"""))
+            .filter(String::isNotBlank)
+            .take(2)
+            .reversed()
     val name = parts.joinToString(" ").ifBlank { "Профиль" }
     val initials = parts.joinToString("") { it.take(1) }.ifBlank { email.take(1) }.uppercase()
 }
 
-internal fun parseBirthday(text: String, now: LocalDate): LocalDate? {
+internal fun parseBirthday(
+    text: String,
+    now: LocalDate,
+): LocalDate? {
     if (!Regex("""\d{2}\.\d{2}\.\d{4}""").matches(text)) return null
     val (day, month, year) = text.split('.').map { it.toInt() }
-    return runCatching { LocalDate(year, month, day) }.getOrNull()
+    return runCatching { LocalDate(year, month, day) }
+        .getOrNull()
         ?.takeIf { it.year >= 1900 && it <= now }
 }
 
@@ -76,9 +86,16 @@ internal class ProfileViewModel(
     private val interactor: AccountInteractor,
     private val errors: FitnessManagerErrorHandler,
 ) : ViewModel() {
-    private fun Account.toState() = ProfileState(
-        requireNotNull(activeRole), fullName, birthday, notifications, email, roles.size > 1,
-    )
+    private fun Account.toState() =
+        ProfileState(
+            requireNotNull(activeRole),
+            fullName,
+            birthday,
+            notifications,
+            email,
+            roles.size > 1,
+        )
+
     private val state = MutableStateFlow(interactor.account.toState())
     val viewState = state.asStateFlow()
 
@@ -95,7 +112,8 @@ internal class ProfileViewModel(
         if (state.value.saving) return
         state.value = state.value.copy(saving = true, error = null)
         viewModelScope.launch {
-            interactor.update(change)
+            interactor
+                .update(change)
                 .onSuccess { state.value = it.toState() }
                 .onFailure {
                     val message = (errors.handleError(it) as? ShowSnackBar)?.settings?.message
@@ -106,18 +124,29 @@ internal class ProfileViewModel(
 
     fun setNotifications(enabled: Boolean) = update(AccountChange.Notifications(enabled))
 
-    fun save(name: String, birthday: String) {
+    fun save(
+        name: String,
+        birthday: String,
+    ) {
         if (state.value.saving) return
         val normalized = name.trim().replace(Regex("""\s+"""), " ")
         val date = parseBirthday(birthday.trim(), Clock.System.todayIn(interactor.account.timeZone))
         when {
-            ' ' !in normalized || normalized.length > 100 ->
+            ' ' !in normalized || normalized.length > 100 -> {
                 state.value = state.value.copy(error = "Укажите фамилию и имя")
-            birthday.isBlank() && state.value.birthday != null ->
+            }
+
+            birthday.isBlank() && state.value.birthday != null -> {
                 state.value = state.value.copy(error = "Укажите дату рождения")
-            birthday.isNotBlank() && date == null ->
+            }
+
+            birthday.isNotBlank() && date == null -> {
                 state.value = state.value.copy(error = "Введите дату в формате ДД.ММ.ГГГГ")
-            else -> update(AccountChange.PersonalData(normalized, date))
+            }
+
+            else -> {
+                update(AccountChange.PersonalData(normalized, date))
+            }
         }
     }
 }

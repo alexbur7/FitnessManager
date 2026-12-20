@@ -15,11 +15,16 @@ import ru.alexbur.fintess_manager.navigation.Route
 import ru.alexbur.fintess_manager.navigation.ScreenFactory
 
 @Serializable
-data class CreateWorkoutRoute(val dateIso: String) : Route
+data class CreateWorkoutRoute(
+    val dateIso: String,
+) : Route
 
 class CreateWorkoutScreenFactory : ScreenFactory<CreateWorkoutRoute> {
     @Composable
-    override fun create(navigator: Navigator, route: CreateWorkoutRoute) {
+    override fun create(
+        navigator: Navigator,
+        route: CreateWorkoutRoute,
+    ) {
         val model = koinViewModel<CreateWorkoutViewModel> { parametersOf(route.dateIso) }
         val state by model.viewState.collectAsStateWithLifecycle()
         LaunchedEffect(model) {

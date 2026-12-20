@@ -21,12 +21,19 @@ internal fun invalidLogin(): Nothing = fail(400, "ValidationError", "Прове�
 
 @OptIn(ExperimentalUuidApi::class)
 internal class MockLogin {
-    private data class Challenge(val id: String, val issuedAt: Long, var attempts: Int = 0)
+    private data class Challenge(
+        val id: String,
+        val issuedAt: Long,
+        var attempts: Int = 0,
+    )
 
     private val challenges = mutableMapOf<String, Challenge>()
     private val sendHistory = mutableMapOf<String, List<Long>>()
 
-    fun request(body: JsonObject, now: Long): JsonObject {
+    fun request(
+        body: JsonObject,
+        now: Long,
+    ): JsonObject {
         if (body.keys != setOf("email")) invalidLogin()
         val email = body.text("email").trim().lowercase()
         if (!isLoginEmail(email)) invalidLogin()
@@ -46,14 +53,19 @@ internal class MockLogin {
         }
     }
 
-    fun verify(body: JsonObject, now: Long): Pair<String, String> {
+    fun verify(
+        body: JsonObject,
+        now: Long,
+    ): Pair<String, String> {
         if (body.keys != setOf("challenge_id", "otp")) invalidLogin()
         val id = body.text("challenge_id")
         val otp = body.text("otp")
         if (!challengePattern.matches(id) || otp.length != 6 || !otp.all { it in '0'..'9' }) invalidLogin()
-        val (email, challenge) = challenges.entries.firstOrNull { it.value.id.equals(id, ignoreCase = true) }
-            ?.takeIf { now - it.value.issuedAt < EXPIRES_IN }
-            ?: fail(400, "OTP_EXPIRED", "Запросите новый код")
+        val (email, challenge) =
+            challenges.entries
+                .firstOrNull { it.value.id.equals(id, ignoreCase = true) }
+                ?.takeIf { now - it.value.issuedAt < EXPIRES_IN }
+                ?: fail(400, "OTP_EXPIRED", "Запросите новый код")
         if (challenge.attempts >= MAX_ATTEMPTS) rateLimited()
         if (otp != DEMO_OTP) {
             challenge.attempts++
@@ -66,8 +78,7 @@ internal class MockLogin {
 
     fun accessToken() = "mock-${Uuid.random()}"
 
-    private fun JsonObject.text(key: String): String =
-        (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: invalidLogin()
+    private fun JsonObject.text(key: String): String = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: invalidLogin()
 
     private fun rateLimited(): Nothing = fail(429, "OTP_RATE_LIMIT", "Слишком много попыток")
 }

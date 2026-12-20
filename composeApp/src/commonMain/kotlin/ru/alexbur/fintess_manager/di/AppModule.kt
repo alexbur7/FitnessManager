@@ -24,7 +24,11 @@ import ru.alexbur.fintess_manager.presentation.main.MainViewModel
 
 enum class FitnessApiMode { Mock, Server }
 
-internal fun fitnessTransport(mode: FitnessApiMode, endpoint: String?, persistentMock: Boolean = true) = module {
+internal fun fitnessTransport(
+    mode: FitnessApiMode,
+    endpoint: String?,
+    persistentMock: Boolean = true,
+) = module {
     single { SessionExpiry() }
     single<HttpClient>(named("fitness")) {
         val json: Json = get()
@@ -37,23 +41,29 @@ internal fun fitnessTransport(mode: FitnessApiMode, endpoint: String?, persisten
             }
         }
         when (mode) {
-            FitnessApiMode.Mock -> mockApiClient(json, persistent = persistentMock, configure = configureSession)
-            FitnessApiMode.Server -> HttpClient {
-                configureApi(json, requireNotNull(endpoint))
-                configureSession()
+            FitnessApiMode.Mock -> {
+                mockApiClient(json, persistent = persistentMock, configure = configureSession)
+            }
+
+            FitnessApiMode.Server -> {
+                HttpClient {
+                    configureApi(json, requireNotNull(endpoint))
+                    configureSession()
+                }
             }
         }
     }
 }
 
-val appModule = module {
-    single { AccountApi(get(named("fitness"))) }
-    factoryOf(::AccountMapper)
-    single<AccountRepository> { AccountRepositoryImpl(get(), get(), get()) }
-    singleOf(::AccountInteractor)
-    single<RoleProvider> { get<AccountInteractor>() }
-    viewModelOf(::AppViewModel)
-    viewModelOf(::MainViewModel)
-    viewModelOf(::RoleViewModel)
-    viewModelOf(::ProfileViewModel)
-}
+val appModule =
+    module {
+        single { AccountApi(get(named("fitness"))) }
+        factoryOf(::AccountMapper)
+        single<AccountRepository> { AccountRepositoryImpl(get(), get(), get()) }
+        singleOf(::AccountInteractor)
+        single<RoleProvider> { get<AccountInteractor>() }
+        viewModelOf(::AppViewModel)
+        viewModelOf(::MainViewModel)
+        viewModelOf(::RoleViewModel)
+        viewModelOf(::ProfileViewModel)
+    }

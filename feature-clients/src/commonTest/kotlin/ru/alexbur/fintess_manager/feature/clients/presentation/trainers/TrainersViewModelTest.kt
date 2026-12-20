@@ -23,44 +23,55 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class TrainersViewModelTest {
     @Test
-    fun `late failure cannot replace current results and connection clears search`() = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        try {
-            val slow = CompletableDeferred<TrainersPage>()
-            val queries = mutableListOf<String>()
-            val repository = object : TrainersRepository {
-                override suspend fun getTrainers(limit: Int, offset: Int, query: String): TrainersPage {
-                    queries.add(query)
-                    if (query == "Старый") return withContext(NonCancellable) { slow.await() }
-                    return TrainersPage(listOf(Trainer("rel", query, 23)), 1)
-                }
+    fun `late failure cannot replace current results and connection clears search`() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            try {
+                val slow = CompletableDeferred<TrainersPage>()
+                val queries = mutableListOf<String>()
+                val repository =
+                    object : TrainersRepository {
+                        override suspend fun getTrainers(
+                            limit: Int,
+                            offset: Int,
+                            query: String,
+                        ): TrainersPage {
+                            queries.add(query)
+                            if (query == "Старый") return withContext(NonCancellable) { slow.await() }
+                            return TrainersPage(listOf(Trainer("rel", query, 23)), 1)
+                        }
 
-                override suspend fun getDetail(relationshipId: String) = error("unused")
-                override suspend fun getTrainings(relationshipId: String, date: String) = error("unused")
+                        override suspend fun getDetail(relationshipId: String) = error("unused")
+
+                        override suspend fun getTrainings(
+                            relationshipId: String,
+                            date: String,
+                        ) = error("unused")
+                    }
+                val model =
+                    TrainersViewModel(
+                        TrainersInteractor(repository),
+                        object : FitnessManagerErrorHandler {
+                            override fun handleError(error: Throwable) = ShowSnackBar("Ошибка")
+                        },
+                    )
+                runCurrent()
+                model.search("Старый")
+                runCurrent()
+                assertTrue(model.viewState.value.isLoading)
+                model.search("Новый")
+                runCurrent()
+                val latest = model.viewState.value
+                assertEquals("Новый", latest.clients.single().name)
+                assertEquals("23 тренировки", latest.clients.single().subtitle)
+                slow.completeExceptionally(IllegalStateException("late"))
+                runCurrent()
+                assertEquals(latest, model.viewState.value)
+                model.resetFilterAndReload()
+                runCurrent()
+                assertEquals(listOf("", "Старый", "Новый", ""), queries)
+            } finally {
+                Dispatchers.resetMain()
             }
-            val model = TrainersViewModel(
-                TrainersInteractor(repository),
-                object : FitnessManagerErrorHandler {
-                    override fun handleError(error: Throwable) = ShowSnackBar("Ошибка")
-                },
-            )
-            runCurrent()
-            model.search("Старый")
-            runCurrent()
-            assertTrue(model.viewState.value.isLoading)
-            model.search("Новый")
-            runCurrent()
-            val latest = model.viewState.value
-            assertEquals("Новый", latest.clients.single().name)
-            assertEquals("23 тренировки", latest.clients.single().subtitle)
-            slow.completeExceptionally(IllegalStateException("late"))
-            runCurrent()
-            assertEquals(latest, model.viewState.value)
-            model.resetFilterAndReload()
-            runCurrent()
-            assertEquals(listOf("", "Старый", "Новый", ""), queries)
-        } finally {
-            Dispatchers.resetMain()
         }
-    }
 }

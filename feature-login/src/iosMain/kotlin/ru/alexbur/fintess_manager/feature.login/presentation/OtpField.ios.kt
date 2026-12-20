@@ -36,10 +36,11 @@ internal actual fun OtpField(
             OneTimeCodeTextField { updateValue.value(it) }.apply { text = value }
         },
         modifier = modifier,
-        properties = UIKitInteropProperties(
-            interactionMode = UIKitInteropInteractionMode.NonCooperative,
-            isNativeAccessibilityEnabled = true,
-        ),
+        properties =
+            UIKitInteropProperties(
+                interactionMode = UIKitInteropInteractionMode.NonCooperative,
+                isNativeAccessibilityEnabled = true,
+            ),
         update = { field ->
             field.setAccessibilityLabel(label)
             field.enabled = enabled
@@ -48,7 +49,9 @@ internal actual fun OtpField(
 }
 
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
-private class OneTimeCodeTextField(private val onChange: (String) -> Unit) : UITextField(CGRectMake(0.0, 0.0, 0.0, 0.0)) {
+private class OneTimeCodeTextField(
+    private val onChange: (String) -> Unit,
+) : UITextField(CGRectMake(0.0, 0.0, 0.0, 0.0)) {
     init {
         keyboardType = UIKeyboardTypeNumberPad
         textContentType = UITextContentTypeOneTimeCode

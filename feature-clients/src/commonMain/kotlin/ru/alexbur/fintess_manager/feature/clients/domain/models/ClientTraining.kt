@@ -11,7 +11,8 @@ internal data class ClientTraining(
 
 internal enum class ClientTrainingStatus {
     ACTIVE,
-    SOON;
+    SOON,
+    ;
 
     companion object {
         fun create(value: String) = entries.find { it.name.equals(value, ignoreCase = true) } ?: SOON

@@ -7,13 +7,15 @@ import ru.alexbur.fintess_manager.feature.clients.domain.models.Invitation
 import ru.alexbur.fintess_manager.feature.clients.domain.models.TrainerPreview
 
 internal class InvitationMapper {
-    fun map(dto: InvitationResponse) = dto.invitation?.let {
-        Invitation(it.code, LocalDate.parse(it.expiresOn))
-    }
+    fun map(dto: InvitationResponse) =
+        dto.invitation?.let {
+            Invitation(it.code, LocalDate.parse(it.expiresOn))
+        }
 
-    fun map(dto: TrainerPreviewResponse) = TrainerPreview(
-        name = "${dto.firstName} ${dto.lastName}",
-        specialty = dto.specialty,
-        experienceYears = dto.experienceYears,
-    )
+    fun map(dto: TrainerPreviewResponse) =
+        TrainerPreview(
+            name = "${dto.firstName} ${dto.lastName}",
+            specialty = dto.specialty,
+            experienceYears = dto.experienceYears,
+        )
 }

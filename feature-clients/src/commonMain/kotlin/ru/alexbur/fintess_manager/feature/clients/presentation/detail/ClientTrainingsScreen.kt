@@ -25,9 +25,10 @@ internal fun ClientTrainingsScreen(
     navigator: Navigator,
     relationshipId: String,
     trainerProfile: Boolean = false,
-    viewModel: ClientTrainingsViewModel = koinViewModel {
-        ParametersHolder(mutableListOf(relationshipId, trainerProfile))
-    },
+    viewModel: ClientTrainingsViewModel =
+        koinViewModel {
+            ParametersHolder(mutableListOf(relationshipId, trainerProfile))
+        },
 ) {
     val state by viewModel.viewState.collectAsStateWithLifecycle()
     val showSnackbar = LocalSnackbar.current
@@ -48,9 +49,11 @@ internal fun ClientTrainingsScreen(
 }
 
 class ClientTrainingsScreenFactory : ScreenFactory<ClientTrainingsRoute> {
-
     @Composable
-    override fun create(navigator: Navigator, route: ClientTrainingsRoute) {
+    override fun create(
+        navigator: Navigator,
+        route: ClientTrainingsRoute,
+    ) {
         ClientTrainingsScreen(navigator, route.relationshipId)
     }
 }

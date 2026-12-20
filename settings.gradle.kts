@@ -29,15 +29,12 @@ dependencyResolutionManagement {
 }
 include(
     ":composeApp",
-
     ":uikit",
-
     ":core",
     ":network",
     ":mock-api",
     ":navigation",
     ":common-presentation",
-
     ":feature-login",
     ":feature-calendar",
     ":feature-clients",

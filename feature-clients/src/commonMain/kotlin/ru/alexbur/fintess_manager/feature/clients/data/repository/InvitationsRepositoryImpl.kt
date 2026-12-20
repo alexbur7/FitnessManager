@@ -11,19 +11,25 @@ internal class InvitationsRepositoryImpl(
     private val mapper: InvitationMapper,
     private val dispatcherProvider: DispatcherProvider,
 ) : InvitationsRepository {
-    override suspend fun current() = withContext(dispatcherProvider.io()) {
-        mapper.map(api.current())
-    }
+    override suspend fun current() =
+        withContext(dispatcherProvider.io()) {
+            mapper.map(api.current())
+        }
 
-    override suspend fun create(key: String) = withContext(dispatcherProvider.io()) {
-        requireNotNull(mapper.map(api.create(key))) { "Сервер не вернул код приглашения" }
-    }
+    override suspend fun create(key: String) =
+        withContext(dispatcherProvider.io()) {
+            requireNotNull(mapper.map(api.create(key))) { "Сервер не вернул код приглашения" }
+        }
 
-    override suspend fun preview(code: String) = withContext(dispatcherProvider.io()) {
-        mapper.map(api.preview(code))
-    }
+    override suspend fun preview(code: String) =
+        withContext(dispatcherProvider.io()) {
+            mapper.map(api.preview(code))
+        }
 
-    override suspend fun connect(code: String, key: String) = withContext(dispatcherProvider.io()) {
+    override suspend fun connect(
+        code: String,
+        key: String,
+    ) = withContext(dispatcherProvider.io()) {
         api.connect(code, key).relationshipId.also { require(it.isNotBlank()) { "Не получена связь с тренером" } }
     }
 }

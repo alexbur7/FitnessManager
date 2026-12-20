@@ -4,7 +4,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class ClientCountFormatterTest {
-
     @Test
     fun `client count selects the form for the final digit`() {
         for (count in listOf(1, 21, 41, 101, 1001)) {

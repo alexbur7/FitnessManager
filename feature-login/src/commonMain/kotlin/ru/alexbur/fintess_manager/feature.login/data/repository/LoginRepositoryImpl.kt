@@ -25,8 +25,7 @@ internal class LoginRepositoryImpl(
         otp: String
     ): Login = withContext(dispatcherProvider.io()) {
         mapper.map(api.login(challengeId, otp)).also {
-            preferenceMediator.refreshToken = it.refreshToken
-            preferenceMediator.accessToken = it.accessToken
+            preferenceMediator.saveTokens(it.accessToken, it.refreshToken)
         }
     }
 }

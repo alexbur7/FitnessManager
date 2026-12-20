@@ -35,8 +35,9 @@ class FitnessSessionTest {
             install(FitnessSession) {
                 preferences = object : PreferenceMediator {
                     override val installationId = id
-                    override var accessToken = ""
-                    override var refreshToken = ""
+                    override val accessToken = ""
+                    override val refreshToken = ""
+                    override fun saveTokens(accessToken: String, refreshToken: String) = Unit
                 }
                 expiry = SessionExpiry()
             }

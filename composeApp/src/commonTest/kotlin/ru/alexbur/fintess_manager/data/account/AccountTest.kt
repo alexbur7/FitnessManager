@@ -66,8 +66,10 @@ class AccountTest {
                 contentType(ContentType.Application.Json)
                 setBody(buildJsonObject { put("challenge_id", challenge); put("otp", "012345") })
             }.body<JsonObject>()
-            preferences.accessToken = auth.getValue("access_token").jsonPrimitive.content
-            preferences.refreshToken = auth.getValue("refresh_token").jsonPrimitive.content
+            preferences.saveTokens(
+                auth.getValue("access_token").jsonPrimitive.content,
+                auth.getValue("refresh_token").jsonPrimitive.content,
+            )
             model.signedIn()
             assertEquals(StartupState.Ready(RoleRoute), startup.first { it != StartupState.Loading })
             val role = koin.get<RoleProvider>().role
@@ -114,14 +116,13 @@ class AccountTest {
             assertEquals(before.email, actual.email)
             assertFalse(actual.notifications)
             val refreshToken = preferences.refreshToken
-            preferences.accessToken = "expired"
+            preferences.saveTokens("expired", refreshToken)
             assertEquals(StartupState.Ready(MainRoute),
                 koin.get<AppViewModel>().startup.first { it != StartupState.Loading })
             assertNotEquals("expired", preferences.accessToken)
             assertEquals(refreshToken, preferences.refreshToken)
 
-            preferences.accessToken = "expired-again"
-            preferences.refreshToken = "invalid"
+            preferences.saveTokens("expired-again", "invalid")
             assertEquals(StartupState.Ready(LoginRoute),
                 koin.get<AppViewModel>().startup.first { it != StartupState.Loading })
             assertEquals("", preferences.accessToken)
@@ -160,4 +161,8 @@ private class TestPreferences : PreferenceMediator {
     override val installationId = "test-installation"
     override var accessToken = ""
     override var refreshToken = ""
+    override fun saveTokens(accessToken: String, refreshToken: String) {
+        this.accessToken = accessToken
+        this.refreshToken = refreshToken
+    }
 }

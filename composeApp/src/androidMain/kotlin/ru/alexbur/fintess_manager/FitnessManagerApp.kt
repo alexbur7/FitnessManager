@@ -7,6 +7,6 @@ class FitnessManagerApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        initKoinForEndpoint(getString(R.string.fitness_api_endpoint))
+        initKoinForEndpoint(getString(R.string.fitness_api_endpoint)) { AndroidSessionStorage(this) }
     }
 }

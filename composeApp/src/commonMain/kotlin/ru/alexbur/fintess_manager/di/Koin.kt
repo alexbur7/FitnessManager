@@ -6,6 +6,7 @@ import org.koin.core.context.startKoin
 import ru.alexbur.fintess_manager.feature.progress.di.progressModule
 import org.koin.dsl.KoinAppDeclaration
 import ru.alexbur.fintess_manager.common_presentation.di.presentationModule
+import ru.alexbur.fintess_manager.common_presentation.mediators.SessionStorage
 import ru.alexbur.fintess_manager.core.di.baseModule
 import ru.alexbur.fintess_manager.feature.calendar.di.calendarModule
 import ru.alexbur.fintess_manager.feature.clients.di.clientsModule
@@ -15,10 +16,11 @@ import ru.alexbur.fintess_manager.network.di.apiModule
 fun initKoin(
     apiMode: FitnessApiMode = FitnessApiMode.Mock,
     serverEndpoint: String? = null,
+    openSessionStorage: () -> SessionStorage? = { null },
     appDeclaration: KoinAppDeclaration = {},
 ) = startKoin {
     val endpoint = if (apiMode == FitnessApiMode.Server) requireHttpsEndpoint(serverEndpoint) else null
-    modules(apiModule, baseModule, presentationModule(endpoint ?: "mock"), fitnessTransport(apiMode, endpoint))
+    modules(apiModule, baseModule, presentationModule(endpoint ?: "mock", openSessionStorage), fitnessTransport(apiMode, endpoint))
     modules(
         loginModule,
         calendarModule,
@@ -29,9 +31,10 @@ fun initKoin(
     appDeclaration()
 }
 
-internal fun initKoinForEndpoint(endpoint: String?) {
+internal fun initKoinForEndpoint(endpoint: String?, openSessionStorage: () -> SessionStorage) {
     val url = endpoint?.trim()?.takeIf(String::isNotEmpty)
-    if (url == null) initKoin() else initKoin(FitnessApiMode.Server, url)
+    if (url == null) initKoin(openSessionStorage = openSessionStorage)
+    else initKoin(FitnessApiMode.Server, url, openSessionStorage)
 }
 
 internal fun requireHttpsEndpoint(endpoint: String?): String {

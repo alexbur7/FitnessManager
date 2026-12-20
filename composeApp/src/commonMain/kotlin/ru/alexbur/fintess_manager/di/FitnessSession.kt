@@ -46,8 +46,7 @@ internal val FitnessSession = createClientPlugin("FitnessSession", ::FitnessSess
     var latestRefreshAccess: String? = null
 
     fun invalidate() {
-        preferences.accessToken = ""
-        preferences.refreshToken = ""
+        preferences.saveTokens("", "")
         replacedAccessTokens.clear()
         latestRefreshAccess = null
         expiry.invalidate()
@@ -86,8 +85,8 @@ internal val FitnessSession = createClientPlugin("FitnessSession", ::FitnessSess
                     if (replacedAccessTokens.size >= 16) replacedAccessTokens.clear()
                     replacedAccessTokens.add(current)
                     latestRefreshAccess = tokens.accessToken
-                    tokens.refreshToken?.takeIf(String::isNotBlank)?.let { preferences.refreshToken = it }
-                    preferences.accessToken = tokens.accessToken
+                    val refreshToken = tokens.refreshToken?.takeIf(String::isNotBlank) ?: preferences.refreshToken
+                    preferences.saveTokens(tokens.accessToken, refreshToken)
                     tokens.accessToken
                 }
             }

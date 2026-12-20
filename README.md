@@ -29,3 +29,5 @@ Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-mu
 Замените `https://fitness.example.com/` на адрес вашего сервера. Проверки клиента выполняются с MockEngine. В режиме Server приложение требует HTTPS и использует отдельные токены для каждого адреса сервера.
 
 Поле кода поддерживает системную подстановку через Email OTP в Android Autofill и One Time Code в iOS. Появление предложения зависит от версии ОС, настроек и установленного поставщика автозаполнения. Код также можно ввести вручную или вставить в поле целиком. [Android Autofill](https://developer.android.com/reference/androidx/autofill/HintConstants#AUTOFILL_HINT_EMAIL_OTP) · [Apple AutoFill](https://developer.apple.com/documentation/security/enabling-password-autofill-on-a-text-input-view)
+
+Токены и идентификатор установки хранятся отдельно от обычных настроек. После переноса приложения, восстановления резервной копии или обновления со сборки, где сессия хранилась в обычных настройках, потребуется войти снова. Обычный перезапуск сохраняет сессию. Если хранилище сессии недоступно, вход действует до закрытия процесса.

@@ -4,5 +4,7 @@ import platform.Foundation.NSBundle
 import ru.alexbur.fintess_manager.di.initKoinForEndpoint
 
 fun iosInitKoin() {
-    initKoinForEndpoint(NSBundle.mainBundle.objectForInfoDictionaryKey("FitnessApiEndpoint") as? String)
+    initKoinForEndpoint(NSBundle.mainBundle.objectForInfoDictionaryKey("FitnessApiEndpoint") as? String) {
+        IosSessionStorage()
+    }
 }

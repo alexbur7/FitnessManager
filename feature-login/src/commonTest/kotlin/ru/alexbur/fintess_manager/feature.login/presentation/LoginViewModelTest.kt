@@ -84,14 +84,95 @@ class LoginViewModelTest {
         }
     }
 
+    @Test
+    fun failedResendClearsOldCodeAndWaitsBeforeRetrying() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val repository = Repository()
+        val model = LoginViewModel(LoginInteractor(repository)) { testScheduler.currentTime }
+        try {
+            model.enterEmail("name@example.com")
+            model.requestCode()
+            runCurrent()
+            model.enterOtp("012345")
+            assertTrue(model.viewState.value.canConfirm)
+            advanceTimeBy(60_000)
+            runCurrent()
+
+            repository.deliveryError = true
+            model.requestCode()
+            runCurrent()
+            val failed = model.viewState.value
+            assertEquals(LoginError.Delivery, failed.error)
+            assertEquals("", failed.otp, "A failed resend invalidates the previous code")
+            assertFalse(failed.canConfirm)
+            assertEquals(60, failed.resendSeconds)
+            assertFalse(failed.canRequestCode)
+            model.confirm()
+            runCurrent()
+            assertTrue(repository.codes.isEmpty())
+
+            repository.deliveryError = false
+            advanceTimeBy(59_999)
+            model.requestCode()
+            runCurrent()
+            assertEquals(2, repository.emails.size)
+            assertFalse(model.viewState.value.canRequestCode)
+            advanceTimeBy(1)
+            runCurrent()
+            assertTrue(model.viewState.value.canRequestCode)
+            model.requestCode()
+            runCurrent()
+            assertEquals(3, repository.emails.size)
+            assertEquals("id-3", model.viewState.value.challenge?.challengeId)
+            assertEquals("", model.viewState.value.otp)
+        } finally {
+            model.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun rateLimitedResendPreservesTheCurrentCodeForConfirmation() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val repository = Repository()
+        val model = LoginViewModel(LoginInteractor(repository)) { testScheduler.currentTime }
+        try {
+            model.enterEmail("name@example.com")
+            model.requestCode()
+            runCurrent()
+            model.enterOtp("012345")
+            advanceTimeBy(60_000)
+            runCurrent()
+
+            repository.rateLimitError = true
+            model.requestCode()
+            runCurrent()
+            val rejected = model.viewState.value
+            assertEquals(LoginError.RateLimited, rejected.error)
+            assertEquals("id-1", rejected.challenge?.challengeId)
+            assertEquals("012345", rejected.otp)
+            assertTrue(rejected.canConfirm)
+
+            model.confirm()
+            runCurrent()
+            assertEquals(listOf("id-1" to "012345"), repository.codes)
+            assertEquals(Unit, model.signedIn.first())
+        } finally {
+            model.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
     private class Repository : LoginRepository {
         val emails = mutableListOf<String>()
         val codes = mutableListOf<Pair<String, String>>()
         var deliveryError = false
+        var rateLimitError = false
 
         override suspend fun getOtp(email: String): GetOtp {
             emails.add(email)
             if (deliveryError) throw ErrorModel("Cannot deliver", "OTP_DELIVERY_FAILED")
+            if (rateLimitError) throw ErrorModel("Too many requests", "OTP_RATE_LIMIT")
             return GetOtp("id-${emails.size}", 300, 60)
         }
 

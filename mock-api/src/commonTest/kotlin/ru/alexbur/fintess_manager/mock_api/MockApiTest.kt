@@ -98,6 +98,37 @@ class MockApiTest {
         }
     }
 
+    @Test
+    fun resendQuotaFreesOneSlotWhenTheOldestRequestLeavesTheWindow() = runTest {
+        val http = client()
+        try {
+            val email = "quota@example.com"
+            for (requestTime in listOf(0L, 60L, 120L, 180L, 240L)) {
+                seconds = requestTime
+                http.requestOtp(email)
+            }
+
+            seconds = 3599
+            assertEquals("OTP_RATE_LIMIT", assertFailsWith<ErrorModel> {
+                http.call("POST login/get-otp", """{"email":" Quota@EXAMPLE.COM "}""", status = 429)
+            }.code)
+            http.requestOtp("other@example.com")
+
+            seconds = 3600
+            http.requestOtp(email)
+            seconds = 3659
+            assertEquals("OTP_RATE_LIMIT", assertFailsWith<ErrorModel> {
+                http.call("POST login/get-otp", """{"email":"$email"}""", status = 429)
+            }.code)
+            seconds = 3660
+            val latestId = http.requestOtp(email)
+            token = http.verifyOtp(latestId, "012345").field("access_token")
+            assertEquals(email, http.call("GET me").field("email"))
+        } finally {
+            http.close()
+        }
+    }
+
     private suspend fun HttpClient.role(role: String) = call("PATCH me", """{"active_role":"$role"}""")
     private fun JsonObject.field(key: String) = getValue(key).jsonPrimitive.content
     private fun JsonObject.rows(key: String) = getValue(key).jsonArray.map { it.jsonObject }

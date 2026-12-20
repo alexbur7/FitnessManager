@@ -38,6 +38,9 @@ internal actual fun OtpField(
                     importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
                     setAutofillHints(AUTOFILL_HINT_EMAIL_OTP)
                 }
+                // The surrounding challenge key replaces this view when a new code is issued.
+                setText(value)
+                setSelection(value.length)
                 doAfterTextChanged { text ->
                     val input = text?.toString().orEmpty()
                     val cleaned = cleanOtp(input)
@@ -45,8 +48,9 @@ internal actual fun OtpField(
                         val caret = selectionStart.coerceIn(0, cleaned.length)
                         setText(cleaned)
                         setSelection(caret)
+                    } else {
+                        updateValue.value(cleaned)
                     }
-                    updateValue.value(cleaned)
                 }
             }
         },
@@ -54,10 +58,6 @@ internal actual fun OtpField(
             field.contentDescription = label
             field.hint = "000000"
             field.isEnabled = enabled
-            if (field.text.toString() != value) {
-                field.setText(value)
-                field.setSelection(value.length)
-            }
         },
     )
 }

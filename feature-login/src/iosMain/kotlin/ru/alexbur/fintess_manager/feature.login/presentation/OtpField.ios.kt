@@ -31,7 +31,10 @@ internal actual fun OtpField(
 ) {
     val updateValue = rememberUpdatedState(onChange)
     UIKitView(
-        factory = { OneTimeCodeTextField { updateValue.value(it) } },
+        factory = {
+            // The surrounding challenge key replaces this view when a new code is issued.
+            OneTimeCodeTextField { updateValue.value(it) }.apply { text = value }
+        },
         modifier = modifier,
         properties = UIKitInteropProperties(
             interactionMode = UIKitInteropInteractionMode.NonCooperative,
@@ -40,7 +43,6 @@ internal actual fun OtpField(
         update = { field ->
             field.setAccessibilityLabel(label)
             field.enabled = enabled
-            if (field.text.orEmpty() != value) field.text = value
         },
     )
 }

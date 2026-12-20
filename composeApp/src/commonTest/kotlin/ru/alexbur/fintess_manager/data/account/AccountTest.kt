@@ -91,10 +91,21 @@ class AccountTest {
             profile.save("Орлов Юрий", "29.02.2025")
             assertTrue(profile.viewState.value.editing)
             assertNotNull(profile.viewState.value.error)
+            profile.save("Орлов Юрий", " ")
+            assertNull(profile.viewState.first { !it.saving }.birthday)
+            assertNull(profile.viewState.value.error)
+
+            profile.edit(true)
             profile.save(" Орлов   Юрий ", "29.02.2000")
             val updated = profile.viewState.first { !it.saving }
             assertFalse(updated.editing)
             assertEquals("Юрий Орлов", updated.name)
+            profile.edit(true)
+            profile.save("Иванов Иван", " ")
+            assertEquals("Укажите дату рождения", profile.viewState.value.error)
+            assertTrue(profile.viewState.value.editing)
+            assertFalse(profile.viewState.value.saving)
+            profile.edit(false)
             profile.setNotifications(false)
             assertFalse(profile.viewState.first { !it.saving }.notifications)
             val actual = interactor.load().getOrThrow()
@@ -146,6 +157,7 @@ class AccountTest {
 
 
 private class TestPreferences : PreferenceMediator {
+    override val installationId = "test-installation"
     override var accessToken = ""
     override var refreshToken = ""
 }

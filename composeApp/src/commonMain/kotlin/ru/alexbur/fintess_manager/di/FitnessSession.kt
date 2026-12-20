@@ -37,11 +37,10 @@ private data class RefreshedTokens(
     @SerialName("refresh_token") val refreshToken: String? = null,
 )
 
-private const val FITNESS_USER_AGENT = "FitnessManager/1"
-
 internal val FitnessSession = createClientPlugin("FitnessSession", ::FitnessSessionConfig) {
     val preferences = pluginConfig.preferences
     val expiry = pluginConfig.expiry
+    val userAgent = "FitnessManager/1 (${preferences.installationId})"
     val refreshLock = Mutex()
     val replacedAccessTokens = mutableSetOf<String>()
     var latestRefreshAccess: String? = null
@@ -54,7 +53,7 @@ internal val FitnessSession = createClientPlugin("FitnessSession", ::FitnessSess
         expiry.invalidate()
     }
 
-    onRequest { request, _ -> request.headers.set(HttpHeaders.UserAgent, FITNESS_USER_AGENT) }
+    onRequest { request, _ -> request.headers.set(HttpHeaders.UserAgent, userAgent) }
 
     on(Send) { request ->
         if (request.url.encodedPath.trim('/').substringBeforeLast('/').substringAfterLast('/') == "login") return@on proceed(request)

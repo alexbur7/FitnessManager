@@ -113,7 +113,10 @@ internal class ProfileViewModel(
         when {
             ' ' !in normalized || normalized.length > 100 ->
                 state.value = state.value.copy(error = "Укажите фамилию и имя")
-            birthday.isNotBlank() && date == null -> state.value = state.value.copy(error = "Введите дату в формате ДД.ММ.ГГГГ")
+            birthday.isBlank() && state.value.birthday != null ->
+                state.value = state.value.copy(error = "Укажите дату рождения")
+            birthday.isNotBlank() && date == null ->
+                state.value = state.value.copy(error = "Введите дату в формате ДД.ММ.ГГГГ")
             else -> update(AccountChange.PersonalData(normalized, date))
         }
     }

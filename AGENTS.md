@@ -31,7 +31,7 @@
 | `:feature-progress` | Прогресс клиента, история веса и график. |
 | `:mock-api` | Мок сервера для разработки, обработчики HTTP-запросов и их данные. |
 | `:feature-clients` | Список с пагинацией в `presentation/list`, карточка клиента и тренировки по дням в `presentation/detail`. |
-| `:feature-login` | Вход по телефону и одноразовому коду. В Koin подключён `LoginRepositoryImpl`, хотя в модуле есть и мок. |
+| `:feature-login` | Вход по электронной почте и одноразовому коду из письма. |
 | `:navigation` | Контракты `Route`, `ScreenFactory<T>`, `Navigator`. |
 | `:common-presentation` | События UI, `LocalSnackbar`, обработка ошибок, `PreferenceMediator`, общие компоненты и выбор градиента аватара. |
 | `:uikit` | Палитра `AppColors`. Используй её для цветов общих элементов. |
@@ -57,9 +57,9 @@
 
 ## Данные и поведение
 
-- В модуле `:network` адрес локального HTTP-сервера задан в `KtorModule.kt` в функции `provideBaseUrl()`. При смене хоста проверь `composeApp/src/androidMain/res/xml/network_security_config.xml` и доступность сервера с устройства. Сервер в этот репозиторий не входит.
+- Режим Server принимает базовый HTTPS-адрес из параметров сборки. Инструкции для Android и iOS есть в [README](README.md). По умолчанию приложение использует MockEngine.
 - `ApiResponseSerializer` и `ApiConverter` разбирают оболочку `data` или `error`. В API модуля запрашивай через `.body()` DTO содержимого `data`. Ошибка сервера преобразуется в `ErrorModel`.
-- После входа `PreferenceMediator` сохраняет токены через Multiplatform Settings. Не логируй тела запросов и ответов с телефонами, кодами входа, токенами и данными клиентов.
+- После входа `PreferenceMediator` сохраняет токены через Multiplatform Settings. Не логируй тела запросов и ответов с адресами почты, кодами входа, токенами и данными клиентов.
 - Календарь запрашивает через `POST calendar/appointments` неделю с понедельника по воскресенье и фильтрует результат локально. Карточка клиента запрашивает тренировки отдельно за выбранную дату в формате `YYYY-MM-DD`. При быстрой смене дня проверяй, что поздний ответ не подменяет текущий выбор.
 - Список `GET relationships/clients` использует `limit` и `offset`. Сохраняй цепочку `relationships_id` → `relationshipsId` → `ClientItem.id` → `ClientTrainingsRoute.relationshipId`. Этот же идентификатор нужен для запросов карточки, тренировок и стабильного цвета аватара через `computeAvatarGradient`.
 
@@ -72,13 +72,13 @@
 ./gradlew :composeApp:assembleDebug
 
 # Тесты из commonTest на Android JVM
-./gradlew :composeApp:testDebugUnitTest :feature-calendar:testDebugUnitTest :feature-clients:testDebugUnitTest :common-presentation:testDebugUnitTest :feature-progress:testDebugUnitTest :mock-api:testDebugUnitTest
+./gradlew :composeApp:testDebugUnitTest :feature-login:testDebugUnitTest :feature-calendar:testDebugUnitTest :feature-clients:testDebugUnitTest :common-presentation:testDebugUnitTest :feature-progress:testDebugUnitTest :mock-api:testDebugUnitTest
 
 # Компиляция Kotlin для симулятора iOS на Mac с Apple Silicon и Xcode
 ./gradlew :composeApp:compileKotlinIosSimulatorArm64
 
 # Тесты из commonTest на симуляторе iOS
-./gradlew :composeApp:iosSimulatorArm64Test :feature-calendar:iosSimulatorArm64Test :feature-clients:iosSimulatorArm64Test :common-presentation:iosSimulatorArm64Test :feature-progress:iosSimulatorArm64Test :mock-api:iosSimulatorArm64Test
+./gradlew :composeApp:iosSimulatorArm64Test :feature-login:iosSimulatorArm64Test :feature-calendar:iosSimulatorArm64Test :feature-clients:iosSimulatorArm64Test :common-presentation:iosSimulatorArm64Test :feature-progress:iosSimulatorArm64Test :mock-api:iosSimulatorArm64Test
 ```
 
 Для запуска iOS открой `iosApp/iosApp.xcodeproj`. При сборке Xcode вызывает `:composeApp:embedAndSignAppleFrameworkForXcode` для фреймворка `ComposeApp`.

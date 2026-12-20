@@ -5,13 +5,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.*
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import ru.alexbur.fintess_manager.feature.login.domain.interactor.LoginInteractor
 import ru.alexbur.fintess_manager.feature.login.domain.models.GetOtp
 import ru.alexbur.fintess_manager.feature.login.domain.models.Login
 import ru.alexbur.fintess_manager.feature.login.domain.repository.LoginRepository
 import ru.alexbur.fintess_manager.network.domain.ErrorModel
-import kotlin.test.*
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LoginViewModelTest {

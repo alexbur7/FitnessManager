@@ -48,8 +48,14 @@ import ru.alexbur.fintess_manager.feature.calendar.presentation.CalendarRoute
 import ru.alexbur.fintess_manager.feature.calendar.presentation.CreateWorkoutRoute
 import ru.alexbur.fintess_manager.feature.clients.presentation.detail.ClientTrainingsRoute
 import ru.alexbur.fintess_manager.feature.clients.presentation.list.ClientsRoute
-import ru.alexbur.fintess_manager.feature.clients.presentation.trainers.*
-import ru.alexbur.fintess_manager.feature.progress.presentation.*
+import ru.alexbur.fintess_manager.feature.clients.presentation.trainers.TrainerDetailRoute
+import ru.alexbur.fintess_manager.feature.clients.presentation.trainers.TrainerDetailScreenFactory
+import ru.alexbur.fintess_manager.feature.clients.presentation.trainers.TrainersRoute
+import ru.alexbur.fintess_manager.feature.clients.presentation.trainers.TrainersScreenFactory
+import ru.alexbur.fintess_manager.feature.progress.presentation.ProgressRoute
+import ru.alexbur.fintess_manager.feature.progress.presentation.ProgressScreenFactory
+import ru.alexbur.fintess_manager.feature.progress.presentation.WeightChartRoute
+import ru.alexbur.fintess_manager.feature.progress.presentation.WeightChartScreenFactory
 import ru.alexbur.fintess_manager.presentation.account.ProfileRoute
 import ru.alexbur.fintess_manager.presentation.account.ProfileScreenFactory
 import ru.alexbur.fintess_manager.presentation.factory.CalendarComposeScreenFactory

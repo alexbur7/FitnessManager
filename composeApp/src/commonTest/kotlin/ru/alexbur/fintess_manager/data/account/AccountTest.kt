@@ -9,7 +9,10 @@ import io.ktor.http.contentType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.*
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -33,12 +36,23 @@ import ru.alexbur.fintess_manager.domain.account.AccountInteractor
 import ru.alexbur.fintess_manager.feature.login.presentation.navigation.LoginRoute
 import ru.alexbur.fintess_manager.network.di.apiModule
 import ru.alexbur.fintess_manager.network.domain.ErrorModel
-import ru.alexbur.fintess_manager.presentation.account.*
+import ru.alexbur.fintess_manager.presentation.account.ProfileViewModel
+import ru.alexbur.fintess_manager.presentation.account.RoleRoute
+import ru.alexbur.fintess_manager.presentation.account.RoleViewModel
+import ru.alexbur.fintess_manager.presentation.account.parseBirthday
 import ru.alexbur.fintess_manager.presentation.app.AppViewModel
 import ru.alexbur.fintess_manager.presentation.app.StartupState
 import ru.alexbur.fintess_manager.presentation.main.BottomNavTab
 import ru.alexbur.fintess_manager.presentation.main.navigation.MainRoute
-import kotlin.test.*
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountTest {

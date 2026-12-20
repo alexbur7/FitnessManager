@@ -9,3 +9,41 @@ plugins {
     kotlin("plugin.serialization") version libs.versions.kotlin apply false
     alias(libs.plugins.kotlinAndroid) apply false
 }
+
+val ktlintClasspath by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
+dependencies {
+    ktlintClasspath(libs.ktlint.cli)
+}
+
+val ktlintPatterns = listOf(
+    "**/*.kt",
+    "**/*.kts",
+    "!**/build/**",
+    "!**/.gradle/**",
+    "!**/generated/**",
+)
+
+tasks.register<JavaExec>("ktlintCheck") {
+    group = "verification"
+    description = "Checks Kotlin source files and Gradle scripts with ktlint."
+    classpath = ktlintClasspath
+    mainClass.set("com.pinterest.ktlint.Main")
+    workingDir = rootDir
+    args("--relative")
+    args(ktlintPatterns)
+}
+
+tasks.register<JavaExec>("ktlintFormat") {
+    group = "formatting"
+    description = "Formats Kotlin source files and Gradle scripts with ktlint."
+    classpath = ktlintClasspath
+    mainClass.set("com.pinterest.ktlint.Main")
+    workingDir = rootDir
+    jvmArgs("--add-opens=java.base/java.lang=ALL-UNNAMED")
+    args("--relative", "-F")
+    args(ktlintPatterns)
+}
